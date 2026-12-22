@@ -1,5 +1,12 @@
 package io.github.baynobu.assignmentlog.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,38 +44,64 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.baynobu.assignmentlog.core.MilestoneKind
+import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.theme.PresetCourseColors
 import io.github.baynobu.assignmentlog.ui.theme.parseCourseColor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
     onBack: () -> Unit,
     onSaveSemester: (label: String, startIso: String, totalWeeks: Int) -> Unit,
+    onSaveNotificationSettings: (
+        digestEnabled: Boolean,
+        digestHour: Int,
+        digestMinute: Int,
+        unscheduledEnabled: Boolean,
+        weeklyDay: Int,
+    ) -> Unit,
+    onRescheduleReminders: () -> Unit,
     onSaveCourse: (id: Long, name: String, shortCode: String, colorHex: String) -> Unit,
     onToggleCourseArchived: (Long, Boolean) -> Unit,
     onSaveMilestone: (weekNumber: Int, label: String, kind: MilestoneKind) -> Unit,
     onDeleteMilestone: (Long) -> Unit,
 ) {
+    val context = LocalContext.current
+    var notifStatusRefreshTick by remember { mutableIntStateOf(0) }
+    val notifStatus = remember(notifStatusRefreshTick, state.tasks.size, state.semesterConfig) {
+        AlarmScheduler.getNotificationStatus(context)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        notifStatusRefreshTick += 1
+        onRescheduleReminders()
+    }
+
     var semesterLabel by remember(state.semesterConfig) {
         mutableStateOf(state.semesterConfig.semesterLabel)
     }
@@ -75,6 +111,27 @@ fun SettingsScreen(
     var totalWeeksText by remember(state.semesterConfig) {
         mutableStateOf(state.semesterConfig.totalWeeks.toString())
     }
+
+    var digestEnabled by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.digestEnabled)
+    }
+    var digestHourText by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.digestHour.toString().padStart(2, '0'))
+    }
+    var digestMinuteText by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.digestMinute.toString().padStart(2, '0'))
+    }
+    var unscheduledEnabled by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.unscheduledReminderEnabled)
+    }
+    var weeklyDay by remember(state.semesterConfig) {
+        mutableIntStateOf(state.semesterConfig.weeklyUnscheduledDay)
+    }
+
+    val parsedDigestHour = digestHourText.toIntOrNull()
+    val parsedDigestMinute = digestMinuteText.toIntOrNull()
+    val digestTimeValid = parsedDigestHour != null && parsedDigestHour in 0..23 &&
+        parsedDigestMinute != null && parsedDigestMinute in 0..59
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var showAddMilestoneDialog by remember { mutableStateOf(false) }
@@ -297,6 +354,191 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Offline Notifications section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Notifikasi Offline (AlarmManager)",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+
+                    Text(
+                        text = buildString {
+                            append("Izin Notifikasi: ${if (notifStatus.notificationsAllowed) "Aktif" else "Belum diizinkan"}")
+                            append(" · Exact Alarm: ${if (notifStatus.exactAlarmsAllowed) "Tepat waktu" else "Fallback inexact"}")
+                            append(" · Terjadwal: ${notifStatus.scheduledCount}")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (!notifStatus.notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            OutlinedButton(
+                                onClick = {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                },
+                            ) {
+                                Text("Izinkan Notifikasi")
+                            }
+                        }
+                        if (!notifStatus.exactAlarmsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                },
+                            ) {
+                                Text("Atur Exact Alarm")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onRescheduleReminders()
+                                notifStatusRefreshTick += 1
+                            },
+                        ) {
+                            Text("Jadwalkan Ulang")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Digest Pagi",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Ringkasan tugas aktif & H-3/H-1/H-0 secara lokal.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = digestEnabled, onCheckedChange = { digestEnabled = it })
+                    }
+
+                    if (digestEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = digestHourText,
+                                onValueChange = { digestHourText = it.take(2) },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Jam (00–23)") },
+                                isError = parsedDigestHour == null || parsedDigestHour !in 0..23,
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = digestMinuteText,
+                                onValueChange = { digestMinuteText = it.take(2) },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Menit (00–59)") },
+                                isError = parsedDigestMinute == null || parsedDigestMinute !in 0..59,
+                                singleLine = true,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pengingat Tugas Tanpa DL",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Ingatkan mingguan pukul 19:00 agar tugas tanpa deadline tidak terlupa.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = unscheduledEnabled, onCheckedChange = { unscheduledEnabled = it })
+                    }
+
+                    if (unscheduledEnabled) {
+                        val dayLabels = listOf(
+                            1 to "Sen",
+                            2 to "Sel",
+                            3 to "Rab",
+                            4 to "Kam",
+                            5 to "Jum",
+                            6 to "Sab",
+                            7 to "Min",
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            dayLabels.forEach { (isoDay, label) ->
+                                FilterChip(
+                                    selected = weeklyDay == isoDay,
+                                    onClick = { weeklyDay = isoDay },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (digestTimeValid && parsedDigestHour != null && parsedDigestMinute != null) {
+                                onSaveNotificationSettings(
+                                    digestEnabled,
+                                    parsedDigestHour,
+                                    parsedDigestMinute,
+                                    unscheduledEnabled,
+                                    weeklyDay,
+                                )
+                                notifStatusRefreshTick += 1
+                            }
+                        },
+                        enabled = !digestEnabled || digestTimeValid,
+                    ) {
+                        Text("Simpan Pengaturan Notifikasi")
+                    }
+
+                    Text(
+                        text = "Tips HP Xiaomi/Samsung/Oppo/Vivo: kecualikan assignment-log dari Battery Optimization agar alarm tetap menyala pasca-restart HP.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 

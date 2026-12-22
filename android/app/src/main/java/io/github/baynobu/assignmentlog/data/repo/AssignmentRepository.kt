@@ -11,6 +11,7 @@ import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.MilestoneEntity
 import io.github.baynobu.assignmentlog.data.db.TaskChecklistItemEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
+import io.github.baynobu.assignmentlog.data.db.TaskMaterialCrossRef
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 class AssignmentRepository(
     private val db: AssignmentDatabase,
     private val prefs: SemesterPreferencesRepository,
+    private val onRemindersInvalidated: suspend () -> Unit = {},
 ) {
     val semesterConfig: Flow<SemesterConfig> = prefs.semesterConfig
     val activeCourses: Flow<List<CourseEntity>> = db.courseDao().observeActiveCourses()
@@ -42,6 +44,28 @@ class AssignmentRepository(
         totalWeeks: Int,
     ) {
         prefs.updateSemesterConfig(semesterLabel, semesterStartIso, totalWeeks)
+        onRemindersInvalidated()
+    }
+
+    suspend fun updateNotificationSettings(
+        digestEnabled: Boolean,
+        digestHour: Int,
+        digestMinute: Int,
+        unscheduledReminderEnabled: Boolean,
+        weeklyUnscheduledDay: Int,
+    ) {
+        prefs.updateNotificationSettings(
+            digestEnabled = digestEnabled,
+            digestHour = digestHour,
+            digestMinute = digestMinute,
+            unscheduledReminderEnabled = unscheduledReminderEnabled,
+            weeklyUnscheduledDay = weeklyUnscheduledDay,
+        )
+        onRemindersInvalidated()
+    }
+
+    suspend fun rescheduleReminders() {
+        onRemindersInvalidated()
     }
 
     suspend fun saveCourse(
@@ -106,7 +130,7 @@ class AssignmentRepository(
         val now = System.currentTimeMillis()
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "Judul tugas tidak boleh kosong" }
-        return db.taskDao().insertTask(
+        val id = db.taskDao().insertTask(
             TaskEntity(
                 title = cleanTitle,
                 notes = notes.trim(),
@@ -123,6 +147,8 @@ class AssignmentRepository(
                 updatedAtEpochMs = now,
             )
         )
+        onRemindersInvalidated()
+        return id
     }
 
     suspend fun updateTask(task: TaskEntity) {
@@ -134,6 +160,7 @@ class AssignmentRepository(
                 updatedAtEpochMs = System.currentTimeMillis(),
             )
         )
+        onRemindersInvalidated()
     }
 
     suspend fun toggleTaskDone(taskId: Long, isDone: Boolean) {
@@ -144,10 +171,12 @@ class AssignmentRepository(
             completedAtEpochMs = if (isDone) now else null,
             updatedAtEpochMs = now,
         )
+        onRemindersInvalidated()
     }
 
     suspend fun deleteTask(taskId: Long) {
         db.taskDao().deleteTask(taskId)
+        onRemindersInvalidated()
     }
 
     suspend fun addChecklistItem(
@@ -177,26 +206,78 @@ class AssignmentRepository(
         db.checklistDao().deleteItem(itemId)
     }
 
+    suspend fun saveMaterial(
+        title: String,
+        courseId: Long?,
+        weekNumber: Int,
+        kind: MaterialKind,
+        sourceUrl: String? = null,
+        localFilePath: String? = null,
+        markdownContent: String = "",
+        linkToTaskId: Long? = null,
+    ): Long {
+        val cleanTitle = title.trim().ifEmpty {
+            when (kind) {
+                MaterialKind.PDF -> "Dokumen PDF Minggu $weekNumber"
+                MaterialKind.WEB_URL -> "Modul Web Minggu $weekNumber"
+                MaterialKind.LECTURER_INSIGHT -> "Catatan Dosen Minggu $weekNumber"
+                MaterialKind.RAW_TEXT -> "Catatan Materi Minggu $weekNumber"
+            }
+        }
+        val materialId = db.materialDao().insertMaterial(
+            MaterialEntity(
+                title = cleanTitle,
+                courseId = courseId,
+                weekNumber = weekNumber.coerceIn(1, 52),
+                kind = kind,
+                sourceUrl = sourceUrl?.trim()?.takeIf { it.isNotEmpty() },
+                localFilePath = localFilePath?.trim()?.takeIf { it.isNotEmpty() },
+                markdownContent = markdownContent.trim(),
+                createdAtEpochMs = System.currentTimeMillis(),
+            )
+        )
+        if (linkToTaskId != null) {
+            db.materialDao().linkTaskMaterial(TaskMaterialCrossRef(linkToTaskId, materialId))
+        }
+        return materialId
+    }
+
+    suspend fun updateMaterial(material: MaterialEntity) {
+        db.materialDao().updateMaterial(
+            material.copy(
+                title = material.title.trim().ifEmpty { material.title },
+                markdownContent = material.markdownContent.trim(),
+            )
+        )
+    }
+
+    suspend fun linkTaskMaterial(taskId: Long, materialId: Long) {
+        db.materialDao().linkTaskMaterial(TaskMaterialCrossRef(taskId, materialId))
+    }
+
+    suspend fun unlinkTaskMaterial(taskId: Long, materialId: Long) {
+        db.materialDao().unlinkTaskMaterial(taskId, materialId)
+    }
+
+    suspend fun getMaterialById(materialId: Long): MaterialEntity? =
+        db.materialDao().getMaterialById(materialId)
+
     suspend fun addLecturerInsight(
         title: String,
         content: String,
         weekNumber: Int,
         courseId: Long?,
-    ): Long {
-        val cleanTitle = title.trim().ifEmpty { "Catatan Dosen Minggu $weekNumber" }
-        return db.materialDao().insertMaterial(
-            MaterialEntity(
-                title = cleanTitle,
-                courseId = courseId,
-                weekNumber = weekNumber.coerceIn(1, 52),
-                kind = MaterialKind.LECTURER_INSIGHT,
-                markdownContent = content.trim(),
-                createdAtEpochMs = System.currentTimeMillis(),
-            )
-        )
-    }
+    ): Long = saveMaterial(
+        title = title.trim().ifEmpty { "Catatan Dosen Minggu $weekNumber" },
+        courseId = courseId,
+        weekNumber = weekNumber,
+        kind = MaterialKind.LECTURER_INSIGHT,
+        markdownContent = content,
+    )
 
-    suspend fun deleteMaterial(materialId: Long) {
+    suspend fun deleteMaterial(materialId: Long): MaterialEntity? {
+        val existing = db.materialDao().getMaterialById(materialId)
         db.materialDao().deleteMaterial(materialId)
+        return existing
     }
 }

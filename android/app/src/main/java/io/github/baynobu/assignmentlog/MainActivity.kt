@@ -1,5 +1,6 @@
 package io.github.baynobu.assignmentlog
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +20,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.notifications.NotificationHelper
 import io.github.baynobu.assignmentlog.ui.AppTab
 import io.github.baynobu.assignmentlog.ui.MainViewModel
 import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
@@ -39,9 +42,12 @@ import io.github.baynobu.assignmentlog.ui.screens.WeekTimelineScreen
 import io.github.baynobu.assignmentlog.ui.theme.AssignmentLogTheme
 
 class MainActivity : ComponentActivity() {
+    private val pendingOpenTaskId = mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeTaskIntent(intent)
 
         val app = application as AssignmentLogApp
         setContent {
@@ -49,20 +55,49 @@ class MainActivity : ComponentActivity() {
                 val vm: MainViewModel = viewModel(
                     factory = MainViewModel.factory(app.repository),
                 )
-                AssignmentLogRoot(viewModel = vm)
+                AssignmentLogRoot(
+                    viewModel = vm,
+                    externalOpenTaskId = pendingOpenTaskId.value,
+                    onConsumeExternalTaskId = { pendingOpenTaskId.value = null },
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeTaskIntent(intent)
+    }
+
+    private fun consumeTaskIntent(intent: Intent?) {
+        val id = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_TASK_ID, -1L) ?: -1L
+        if (id > 0L) {
+            pendingOpenTaskId.value = id
         }
     }
 }
 
 @Composable
-private fun AssignmentLogRoot(viewModel: MainViewModel) {
+private fun AssignmentLogRoot(
+    viewModel: MainViewModel,
+    externalOpenTaskId: Long?,
+    onConsumeExternalTaskId: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.LOG) }
     var selectedTaskId by remember { mutableStateOf<Long?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var quickAddMode by remember { mutableStateOf<WorkMode?>(null) }
+
+    LaunchedEffect(externalOpenTaskId) {
+        if (externalOpenTaskId != null) {
+            selectedTaskId = externalOpenTaskId
+            showSettings = false
+            onConsumeExternalTaskId()
+        }
+    }
 
     val activeTask = selectedTaskId?.let { id ->
         state.tasks.firstOrNull { it.task.id == id }
@@ -74,6 +109,8 @@ private fun AssignmentLogRoot(viewModel: MainViewModel) {
             state = state,
             onBack = { showSettings = false },
             onSaveSemester = viewModel::updateSemesterConfig,
+            onSaveNotificationSettings = viewModel::updateNotificationSettings,
+            onRescheduleReminders = viewModel::rescheduleReminders,
             onSaveCourse = viewModel::saveCourse,
             onToggleCourseArchived = viewModel::setCourseArchived,
             onSaveMilestone = viewModel::saveMilestone,

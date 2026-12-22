@@ -264,6 +264,30 @@ class MainViewModel(
         }
     }
 
+    fun updateNotificationSettings(
+        digestEnabled: Boolean,
+        digestHour: Int,
+        digestMinute: Int,
+        unscheduledEnabled: Boolean,
+        weeklyDay: Int,
+    ) {
+        viewModelScope.launch {
+            repository.updateNotificationSettings(
+                digestEnabled = digestEnabled,
+                digestHour = digestHour,
+                digestMinute = digestMinute,
+                unscheduledReminderEnabled = unscheduledEnabled,
+                weeklyUnscheduledDay = weeklyDay,
+            )
+        }
+    }
+
+    fun rescheduleReminders() {
+        viewModelScope.launch {
+            repository.rescheduleReminders()
+        }
+    }
+
     fun saveCourse(id: Long = 0, name: String, shortCode: String, colorHex: String) {
         if (name.isBlank() || shortCode.isBlank()) return
         viewModelScope.launch {
