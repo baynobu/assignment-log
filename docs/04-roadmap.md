@@ -14,16 +14,16 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 1 — Bootstrap Rust Core (Target: Akhir Des 2026)
-- [ ] Buat branch `feat/phase1-rust-core` dari `develop` (setelah PR Fase 0 di-merge).
-- [ ] Setup workspace `rust/Cargo.toml` + crate `rust/assignment-core` (`cdylib` + `rlib`).
-- [ ] Aktifkan `#![forbid(unsafe_code)]` (modul logika) & `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
-- [ ] Implementasi & unit test:
-  - [ ] `envelope.rs` (format JSON `ok`/`error`)
-  - [ ] `week_engine.rs` (Minggu 1–17, milestone, urgency score)
-  - [ ] `quick_parser.rs` (ekstrak `(PBL)`, `DL <tanggal>`, tipe tugas, minggu, match kode matkul)
-  - [ ] `reminder_engine.rs` (H-3, H-1, H-0, digest harian, tugas tanpa DL)
-- [ ] **Done Criteria:** `cargo fmt`, `cargo clippy -- -D warnings`, dan `cargo test` hijau 100%. Commit `Cargo.lock`.
+## Fase 1 — Bootstrap Rust Core (22 Des 2026) ✅
+- [x] Buat branch `feat/phase1-rust-core` dari `develop` (setelah PR Fase 0 di-merge).
+- [x] Setup workspace `rust/Cargo.toml` + crate `rust/assignment-core` (`cdylib` + `rlib`).
+- [x] Aktifkan `#![forbid(unsafe_code)]` (modul logika) & `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
+- [x] Implementasi & unit test:
+  - [x] `envelope.rs` (format JSON `ok`/`error`)
+  - [x] `week_engine.rs` (Minggu 1–17, milestone, urgency score)
+  - [x] `quick_parser.rs` (ekstrak `(PBL)`, `DL <tanggal>`, tipe tugas, minggu, match kode matkul)
+  - [x] `reminder_engine.rs` (H-3, H-1, H-0, digest harian, tugas tanpa DL)
+- [x] **Done Criteria:** `cargo fmt`, `cargo clippy -- -D warnings`, dan `cargo test` hijau 100%. Commit `Cargo.lock`.
 
 ---
 
