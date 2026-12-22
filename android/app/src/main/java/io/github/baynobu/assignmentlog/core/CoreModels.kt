@@ -229,3 +229,18 @@ data class ScheduledReminderDto(
     val title: String,
     val body: String,
 )
+
+@Serializable
+data class HtmlToMarkdownRequestDto(
+    val html: String,
+    val sourceUrl: String? = null,
+    val maxChars: Int = 80_000,
+)
+
+@Serializable
+data class HtmlToMarkdownResponseDto(
+    val title: String,
+    val markdown: String,
+    val charCount: Int,
+    val looksLikeEmptyJsPage: Boolean,
+)

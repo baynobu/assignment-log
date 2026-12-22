@@ -35,6 +35,9 @@ object RustCoreBridge {
     @JvmStatic
     private external fun nativeComputeReminders(requestJson: String): String?
 
+    @JvmStatic
+    private external fun nativeConvertHtmlToMarkdown(requestJson: String): String?
+
     fun isNativeReady(): Boolean = nativeLoaded
 
     internal fun <T> encodeRequest(serializer: KSerializer<T>, value: T): String =
@@ -103,6 +106,15 @@ object RustCoreBridge {
         val payload = encodeRequest(ReminderRequestDto.serializer(), request)
         val raw = nativeComputeReminders(payload)
         return decodeEnvelope(raw, ListSerializer(ScheduledReminderDto.serializer()))
+    }
+
+    fun convertHtmlToMarkdown(request: HtmlToMarkdownRequestDto): Result<HtmlToMarkdownResponseDto> {
+        if (!nativeLoaded) {
+            return JvmCoreFallback.convertHtmlToMarkdown(request)
+        }
+        val payload = encodeRequest(HtmlToMarkdownRequestDto.serializer(), request)
+        val raw = nativeConvertHtmlToMarkdown(payload)
+        return decodeEnvelope(raw, HtmlToMarkdownResponseDto.serializer())
     }
 }
 
@@ -272,4 +284,27 @@ internal object JvmCoreFallback {
 
     fun computeReminders(request: ReminderRequestDto): Result<List<ScheduledReminderDto>> =
         Result.success(emptyList())
+
+    fun convertHtmlToMarkdown(request: HtmlToMarkdownRequestDto): Result<HtmlToMarkdownResponseDto> =
+        runCatching {
+            val trimmed = request.html.trim()
+            if (trimmed.isEmpty()) {
+                throw CoreException(ErrorCode.INVALID_INPUT, "HTML input tidak boleh kosong")
+            }
+            val titleMatch = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(trimmed)
+            val title = titleMatch?.groupValues?.getOrNull(1)?.trim().orEmpty().ifEmpty { "Materi Web" }
+            val stripped = trimmed
+                .replace(Regex("<(script|style|noscript)[^>]*>.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
+                .replace(Regex("<[^>]+>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(request.maxChars)
+            HtmlToMarkdownResponseDto(
+                title = title,
+                markdown = stripped,
+                charCount = stripped.length,
+                looksLikeEmptyJsPage = stripped.length < 40,
+            )
+        }
 }
