@@ -1,8 +1,8 @@
-#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod date_utils;
 pub mod envelope;
+pub mod ffi;
 pub mod models;
 pub mod quick_parser;
 pub mod reminder_engine;
