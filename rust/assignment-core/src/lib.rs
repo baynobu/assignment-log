@@ -4,7 +4,13 @@
 pub mod date_utils;
 pub mod envelope;
 pub mod models;
+pub mod week_engine;
 
 pub use date_utils::CivilDate;
 pub use envelope::{decode_request, encode_result, ApiEnvelope, CoreError, ErrorCode};
 pub use models::{MilestoneKind, ReminderKind, TaskType, UrgencyLevel, WorkMode};
+pub use week_engine::{
+    compute_tasks_urgency, compute_tasks_urgency_json, compute_week_plan, compute_week_plan_json,
+    MilestoneInput, MilestoneSummary, SemesterStatus, TaskUrgencyInput, TaskUrgencyScore,
+    UrgencyRequest, WeekPlanRequest, WeekPlanResponse, WeekRange,
+};
