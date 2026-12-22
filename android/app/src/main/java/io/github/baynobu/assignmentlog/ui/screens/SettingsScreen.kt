@@ -29,10 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Visibility
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.baynobu.assignmentlog.BuildConfig
 import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.ai.RECOMMENDED_GEMINI_MODELS
 import io.github.baynobu.assignmentlog.core.MilestoneKind
@@ -78,6 +81,8 @@ import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.theme.PresetCourseColors
 import io.github.baynobu.assignmentlog.ui.theme.parseCourseColor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
+
+private const val GITHUB_REPO_URL = "https://github.com/baynobu/assignment-log"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -897,12 +902,66 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            // Diagnostics / About footer
-            Text(
-                text = "assignment-log v0.1.0 (Local-First · Offline) · Rust Core JNI: ${if (state.isNativeRustReady) "Aktif" else "Fallback JVM"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Tentang & Open Source
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Tentang & Open Source",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    }
+                    Text(
+                        text = "assignment-log v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) · Lisensi MIT",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Text(
+                        text = "Mode: Local-First & Offline · Rust Core JNI: ${if (state.isNativeRustReady) "Aktif" else "Fallback JVM"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Tanpa akun, tanpa iklan, dan tanpa analytics/Firebase. Semua tugas dan materi tersimpan lokal di perangkatmu.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(GITHUB_REPO_URL),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text("  Buka Repositori GitHub")
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
