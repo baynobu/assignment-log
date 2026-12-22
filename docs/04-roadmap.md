@@ -27,13 +27,13 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 2 — Android Scaffold, JNI Bridge & Room DB (Target: Minggu 1 Jan 2027)
-- [ ] Scaffold proyek Android di `android/` (Kotlin + Jetpack Compose Material 3 + Room + DataStore + kotlinx.serialization).
-- [ ] Implementasi `ffi.rs` di Rust + build 3 ABI `.so` via `cargo ndk`.
-- [ ] Implementasi `RustCoreBridge.kt` + unit test DTO serialization.
-- [ ] Implementasi Room DB lengkap (`Course`, `Task`, `TaskChecklistItem`, `Material`, `TaskMaterialCrossRef`, `Milestone`) + seed default milestone (Minggu 8 UTS, Minggu 16 Presentasi PBL, Minggu 17 UAS).
-- [ ] Implementasi layar inti MVP pertama: **Settings Semester & Matkul**, **Tab `Log` (Hari Ini)**, **Quick Add Sheet** (live preview `quick_parser` Rust), **Tab `Minggu` (1–17)**, **Tab `Kelompok` (PBL)**, dan **Detail Tugas** (checklist manual).
-- [ ] **Done Criteria:** `./gradlew lintDebug testDebugUnitTest assembleDebug` hijau dan bisa dipakai menggantikan Notion secara dasar (100% offline!).
+## Fase 2 — Android Scaffold, JNI Bridge & Room DB (22 Des 2026) ✅
+- [x] Scaffold proyek Android di `android/` (Kotlin + Jetpack Compose Material 3 + Room + DataStore + kotlinx.serialization).
+- [x] Implementasi `ffi.rs` di Rust + build 3 ABI `.so` via `cargo ndk`.
+- [x] Implementasi `RustCoreBridge.kt` + unit test DTO serialization.
+- [x] Implementasi Room DB lengkap (`Course`, `Task`, `TaskChecklistItem`, `Material`, `TaskMaterialCrossRef`, `Milestone`) + seed default milestone (Minggu 8 UTS, Minggu 16 Presentasi PBL, Minggu 17 UAS).
+- [x] Implementasi layar inti MVP pertama: **Settings Semester & Matkul**, **Tab `Log` (Hari Ini)**, **Quick Add Sheet** (live preview `quick_parser` Rust), **Tab `Minggu` (1–17)**, **Tab `Kelompok` (PBL)**, dan **Detail Tugas** (checklist manual).
+- [x] **Done Criteria:** `./gradlew lintDebug testDebugUnitTest assembleDebug` hijau dan bisa dipakai menggantikan Notion secara dasar (100% offline!).
 
 ---
 

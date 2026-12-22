@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-22
-- **Fase Aktif:** Fase 1 — Bootstrap Rust Core (**SELESAI**)
+- **Fase Aktif:** Fase 2 — Android Scaffold, JNI Bridge & Room DB (**SELESAI**)
 - **Target Rilis MVP:** Awal Februari 2027 (sebelum semester aktif)
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR Fase 0 (`docs/phase0-source-of-truth`) sudah di-merge ke `develop` (`6682095`). Branch kerja **`feat/phase1-rust-core`** berisi 5 commit atomic dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase1-rust-core`
+- **Status Git:** PR Fase 1 (`feat/phase1-rust-core`) sudah di-merge ke `develop` (`c4ac374`). Branch kerja **`feat/phase2-android-mvp-core`** berisi 5 commit atomic dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase2-android-mvp-core`
 
 ---
 
@@ -40,6 +40,16 @@
   - `rust/assignment-core/src/quick_parser.rs` — `parse_quick_input` / `parse_quick_input_json` (deteksi `(PBL)`/kelompok, `DL <tanggal>` relatif/numerik/bulan ID-EN + rollover tahun, `minggu ke-N` + fallback `semesterStartIso`, pencocokan `shortCode`/nama matkul, klasifikasi `TaskType`, dan `confidence`).
   - `rust/assignment-core/src/reminder_engine.rs` — `compute_reminders` / `compute_reminders_json` (pengingat bertingkat H-3/H-1/H-0 dengan prefix `[PBL]`, daily morning digest, pengingat mingguan tugas tanpa deadline, terurut deterministik).
   - **Hasil Verifikasi:** `cargo fmt --all -- --check` (0 diff), `cargo clippy --all-targets -- -D warnings` (0 warnings), `cargo test --all-targets` (**23/23 tests passed**).
+- **Fase 2 — Android Scaffold, JNI Bridge & Room DB selesai & terverifikasi:**
+  - **Rust JNI FFI (`rust/assignment-core/src/ffi.rs`):** 4 entrypoint statis *panic-safe* (`catch_unwind`) untuk `RustCoreBridge` (`nativeComputeWeekPlan`, `nativeComputeTasksUrgency`, `nativeParseQuickInput`, `nativeComputeReminders`), tetap menjaga `#![forbid(unsafe_code)]` di seluruh 6 modul logika murni.
+  - **Build Native `.so` (3 ABI via `cargo ndk`, gitignored):** `arm64-v8a` (484.5 KB), `armeabi-v7a` (331.2 KB), `x86_64` (533.1 KB).
+  - **Android Scaffold (`android/`):** Gradle `9.3.1` wrapper (`gradlew`/`gradlew.bat`), AGP `8.13.1`, Kotlin `2.3.0`, KSP `2.3.16`, Compose BOM `2024.12.01`, Room `2.7.2`, DataStore `1.1.1`, `kotlinx-serialization-json` `1.7.3`, `allowBackup="false"`, `usesCleartextTraffic="false"`, `data_extraction_rules.xml`, dan ProGuard keep rules untuk JNI + serialization.
+  - **JNI Bridge & DTOs (`core/CoreModels.kt`, `core/RustCoreBridge.kt`):** Kontrak JSON 1:1 dengan Rust + `JvmCoreFallback` untuk unit test/Preview JVM + unit test `RustCoreDtoTest.kt`.
+  - **Room DB & DataStore (`data/`):** 6 entitas lengkap (`CourseEntity`, `TaskEntity`, `TaskChecklistItemEntity`, `MaterialEntity`, `TaskMaterialCrossRef`, `MilestoneEntity`), relasi `TaskWithDetails`, seed otomatis milestone default (Minggu 8 `UTS`, Minggu 16 `Presentasi PBL`, Minggu 17 `UAS`), `SemesterPreferencesRepository`, `AssignmentRepository`, dan `AppTypeConvertersTest.kt`.
+  - **UI Material 3 Offline (`ui/`):** 4-tab NavigationBar (`LogScreen` + Strip Prioritas + Filter + grouping `assignedDate`, `WeekTimelineScreen` Minggu 1–17 + Insight Dosen, `GroupPblScreen`, `MaterialsScreen`), `QuickAddSheet` dengan live preview `quick_parser` Rust, `TaskDetailScreen` dengan checklist manual, dan `SettingsScreen` (Semester, Milestone, Matkul).
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` **25/25 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug --no-daemon` **BUILD SUCCESSFUL** (`app-debug.apk` = **18.34 MB**).
 
 ---
 
@@ -51,6 +61,7 @@
 5. **Kolaborasi PBL:** Tanpa multi-user/login/cloud sync; cukup mode filter `Kelompok / PBL` + field metadata kelompok + checklist sub-tugas sendiri.
 6. **Hardware note:** Laptop dev (i5-4200U, 8 GB RAM) → hindari emulator berat bersamaan dengan Docker/Ollama; build dengan `JAVA_HOME` ke JBR Android Studio.
 7. **Zero-bloat Rust date/parser core (Fase 1):** Kalender Gregorian (`date_utils.rs`) dan `quick_parser.rs` ditulis murni dengan Rust `std` (tanpa crate `chrono`/`regex`), menghasilkan hanya 11 paket di `Cargo.lock` dan kompilasi < 4 detik. `ReminderSettings` & `UrgencyRequest` menerima `timezoneOffsetMinutes` eksplisit (default `+420` WIB) agar hasil deterministik lintas laptop WIB dan runner CI UTC.
+8. **Toolchain Android 2026 di Windows 10 8 GB RAM (Fase 2):** Android Studio JBR (`OpenJDK 25.0.2`) + Gradle `9.3.1` + AGP `8.13.1` + Kotlin `2.3.0` + KSP `2.3.16` + Room `2.7.2` terverifikasi stabil dengan `org.gradle.daemon=false` dan `--no-daemon`. `RustCoreBridge` memakai `@JvmStatic external fun` agar JNI signature cocok `JClass<'_>`, dengan `JvmCoreFallback` saat unit test JVM host (di mana `.so` Android tidak dimuat).
 
 ---
 
@@ -63,13 +74,14 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `feat/phase1-rust-core` → `develop` di GitHub dan merge.
-2. Setelah `develop` ter-update, masuk ke **Fase 2 — Android Scaffold, JNI Bridge & Room DB (`docs/04-roadmap.md`)**:
+1. *(Manual oleh user)* Buka PR `feat/phase2-android-mvp-core` → `develop` di GitHub dan merge.
+2. Setelah `develop` ter-update, masuk ke **Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (`docs/04-roadmap.md`)**:
    - `git checkout develop` lalu `git pull origin develop`
-   - Buat branch `feat/phase2-android-mvp-core` dari `develop`.
-   - Tambahkan `jni` + modul terisolasi `rust/assignment-core/src/ffi.rs` (pindahkan `#![forbid(unsafe_code)]` tetap di semua modul logika, hanya lapisan JNI di `ffi.rs` yang mengekspos fungsi `Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_*`) lalu build 3 ABI `.so` via `cargo ndk`.
-   - Scaffold proyek Android di `android/` (Kotlin + Jetpack Compose Material 3 + Room + DataStore + `kotlinx.serialization`) + `RustCoreBridge.kt` + skema Room DB (`Course`, `Task`, `TaskChecklistItem`, `Material`, `TaskMaterialCrossRef`, `Milestone`) & layar inti MVP offline (`Log`, `Quick Add`, `Minggu 1–17`, `Kelompok`, `Detail Tugas`, `Settings`).
-   - Pastikan `./gradlew lintDebug testDebugUnitTest assembleDebug` hijau, commit atomic + push ke `origin/feat/phase2-android-mvp-core`, perbarui `HANDOFF.md`, lalu konfirmasi PR manual ke user.
+   - Buat branch `feat/phase3-notifications-materials-share` dari `develop`.
+   - Implementasikan notifikasi offline (`AlarmScheduler`, `ReminderReceiver`, `BootReceiver`) yang memanggil `RustCoreBridge.computeReminders(...)` dengan fallback aman untuk `SCHEDULE_EXACT_ALARM` Android 12+.
+   - Implementasikan `rust/assignment-core/src/html_to_md.rs` + binding JNI di `ffi.rs` & `RustCoreBridge.kt` + rebuild 3 ABI `.so` via `cargo ndk`.
+   - Implementasikan fetch URL modul (`OkHttp`) + fallback *paste Markdown manual*, lampiran **PDF lokal** (salin ke `filesDir/materials/` + ekstraksi teks), upgrade **Tab `Materi`** lengkap dengan Viewer Markdown & tombol **`Copy Markdown`**, serta **`ShareCaptureActivity`** (`ACTION_SEND` teks/URL/PDF dari WhatsApp & browser).
+   - Verifikasi Rust (`fmt`/`clippy`/`test`) + Android (`lintDebug testDebugUnitTest assembleDebug`), commit atomic + push ke `origin/feat/phase3-notifications-materials-share`, perbarui `HANDOFF.md`, lalu konfirmasi PR manual ke user.
 
 ---
 
@@ -78,3 +90,4 @@
 | :--- | :--- | :--- |
 | 2026-12-22 | Brainstorming, penguncian stack A & nama `assignment-log`, pembuatan paket docs *Source of Truth* + catatan Obsidian | Docs-only (belum ada kode) |
 | 2026-12-22 | Fase 1 (`feat/phase1-rust-core`): bootstrap Rust workspace `assignment-core` + implementasi `envelope`, `models`, `date_utils`, `week_engine`, `quick_parser`, `reminder_engine` + update docs | `cargo fmt` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` 23/23 passed |
+| 2026-12-22 | Fase 2 (`feat/phase2-android-mvp-core`): Rust `ffi.rs` + 3-ABI `cargo ndk` `.so`, Android Gradle 9.3.1/Compose/Room/DataStore scaffold, `RustCoreBridge.kt`, 6-entitas Room DB + seed milestone, layar inti MVP offline (`Log`, `Minggu`, `Kelompok`, `Materi`, `QuickAdd`, `Detail`, `Settings`) | Rust: `fmt`/`clippy` OK, 25/25 tests passed; Android: `lintDebug`, `testDebugUnitTest`, `assembleDebug` (`18.34 MB` APK) BUILD SUCCESSFUL |
