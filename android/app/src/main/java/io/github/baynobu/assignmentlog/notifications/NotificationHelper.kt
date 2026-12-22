@@ -106,8 +106,10 @@ object NotificationHelper {
             .setContentIntent(contentIntent)
             .build()
 
-        runCatching {
+        try {
             NotificationManagerCompat.from(context).notify(requestCode, notification)
+        } catch (_: SecurityException) {
+            // Gracefully ignored if POST_NOTIFICATIONS permission was revoked at runtime
         }
     }
 }

@@ -56,7 +56,7 @@ import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
-import io.github.baynobu.assignmentlog.ui.components.CourseChip
+import io.github.baynobu.assignmentlog.ui.components.CourseBadge
 import io.github.baynobu.assignmentlog.ui.components.MarkdownContentView
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
@@ -135,7 +135,7 @@ fun MaterialViewerScreen(
                 NeutralTag(text = "Minggu ${material.weekNumber}")
                 NeutralTag(text = materialKindLabel(material.kind))
                 if (course != null) {
-                    CourseChip(shortCode = course.shortCode, colorHex = course.colorHex)
+                    CourseBadge(course = course)
                 }
                 NeutralTag(text = "${material.markdownContent.length} karakter")
                 if (linkedTaskIds.isNotEmpty()) {

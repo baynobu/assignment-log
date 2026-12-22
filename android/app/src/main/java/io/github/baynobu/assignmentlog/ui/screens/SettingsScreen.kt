@@ -518,16 +518,16 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            if (digestTimeValid && parsedDigestHour != null && parsedDigestMinute != null) {
-                                onSaveNotificationSettings(
-                                    digestEnabled,
-                                    parsedDigestHour,
-                                    parsedDigestMinute,
-                                    unscheduledEnabled,
-                                    weeklyDay,
-                                )
-                                notifStatusRefreshTick += 1
-                            }
+                            val hour = parsedDigestHour ?: state.semesterConfig.digestHour
+                            val minute = parsedDigestMinute ?: state.semesterConfig.digestMinute
+                            onSaveNotificationSettings(
+                                digestEnabled,
+                                hour.coerceIn(0, 23),
+                                minute.coerceIn(0, 59),
+                                unscheduledEnabled,
+                                weeklyDay,
+                            )
+                            notifStatusRefreshTick += 1
                         },
                         enabled = !digestEnabled || digestTimeValid,
                     ) {

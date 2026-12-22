@@ -62,7 +62,7 @@ import io.github.baynobu.assignmentlog.network.WebModuleFetcher
 import io.github.baynobu.assignmentlog.pdf.ImportedPdfResult
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.AppUiState
-import io.github.baynobu.assignmentlog.ui.components.CourseChip
+import io.github.baynobu.assignmentlog.ui.components.CourseBadge
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import kotlinx.coroutines.launch
@@ -292,7 +292,7 @@ fun MaterialsScreen(
                                 NeutralTag(text = "Minggu ${material.weekNumber}")
                                 NeutralTag(text = materialKindLabel(material.kind))
                                 if (course != null) {
-                                    CourseChip(shortCode = course.shortCode, colorHex = course.colorHex)
+                                    CourseBadge(course = course)
                                 }
                             }
                             Text(
