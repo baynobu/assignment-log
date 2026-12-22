@@ -188,4 +188,52 @@ class RustCoreDtoTest {
         assertEquals(25, data.charCount)
         assertFalse(data.looksLikeEmptyJsPage)
     }
+
+    @Test
+    fun decodesRustAiPromptAndValidationEnvelopes() {
+        val promptEnvelope = """
+            {
+              "ok": true,
+              "data": {
+                "systemPrompt": "Balas hanya JSON.",
+                "userPrompt": "## Konteks Tugas\n- Judul: Jobsheet 4",
+                "truncated": true
+              }
+            }
+        """.trimIndent()
+        val promptRes = RustCoreBridge.decodeEnvelope(
+            promptEnvelope,
+            BuildAiPromptResponseDto.serializer(),
+        ).getOrThrow()
+        assertTrue(promptRes.truncated)
+        assertTrue(promptRes.userPrompt.contains("Jobsheet 4"))
+
+        val validateEnvelope = """
+            {
+              "ok": true,
+              "data": {
+                "action": "EXTRACT_TASK",
+                "taskDraft": {
+                  "title": "Implementasi Room DB",
+                  "summary": "Buat 6 entitas Room dan unit test.",
+                  "workMode": "GROUP_PBL",
+                  "taskType": "CODING",
+                  "deadlineIso": "2027-03-10",
+                  "criteria": ["Skema Room lengkap", "Test unit hijau"]
+                }
+              }
+            }
+        """.trimIndent()
+        val valRes = RustCoreBridge.decodeEnvelope(
+            validateEnvelope,
+            ValidateAiResponseResultDto.serializer(),
+        ).getOrThrow()
+        assertEquals(AiAction.EXTRACT_TASK, valRes.action)
+        val draft = valRes.taskDraft
+        assertNotNull(draft)
+        assertEquals(WorkMode.GROUP_PBL, draft?.workMode)
+        assertEquals(TaskType.CODING, draft?.taskType)
+        assertEquals("2027-03-10", draft?.deadlineIso)
+        assertEquals(2, draft?.criteria?.size)
+    }
 }

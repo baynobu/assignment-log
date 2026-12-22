@@ -48,16 +48,16 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 4 — Integrasi AI BYOK Kontekstual (Target: Minggu 3 Jan 2027)
-- [ ] Implementasi `ai_schema.rs` di Rust (`buildAiPrompt` + `validateAiResponse` toleran terhadap blok ```` ```json ````).
-- [ ] Implementasi penyimpanan aman API key (Android Keystore / EncryptedSharedPreferences).
-- [ ] Implementasi `AiProvider` interface + **`GeminiProvider`** (default Flash/Flash-Lite Free Tier) + tombol **Tes Koneksi** di Settings.
-- [ ] Integrasikan 3 aksi AI di UI dengan **Modal Preview Draft**:
-  - [ ] *Ekstrak Tugas & Syarat dari Materi*
-  - [ ] *Pecah Jadi Langkah Kerja* (`AI_STEP`)
-  - [ ] *Mulai dari Mana?*
-- [ ] *(Opsional jika waktu cukup)* Tambahkan **`OllamaProvider`** (dengan dokumentasi keamanan LAN/Tailscale).
-- [ ] **Done Criteria:** Uji end-to-end dengan API key pribadi; pastikan jika API key kosong/offline/gagal, aplikasi tidak crash dan menampilkan pesan jelas.
+## Fase 4 — Integrasi AI BYOK Kontekstual (23 Des 2026) ✅
+- [x] Implementasi `ai_schema.rs` di Rust (`buildAiPrompt` + `validateAiResponse` toleran terhadap blok ```` ```json ````).
+- [x] Implementasi penyimpanan aman API key (Android Keystore AES-256-GCM via `SecureKeyStore`).
+- [x] Implementasi `AiProvider` interface + **`GeminiProvider`** (default Flash/Flash-Lite Free Tier) + tombol **Tes Koneksi** di Settings.
+- [x] Integrasikan 3 aksi AI di UI dengan **Modal Preview Draft**:
+  - [x] *Ekstrak Tugas & Syarat dari Materi*
+  - [x] *Pecah Jadi Langkah Kerja* (`AI_STEP`)
+  - [x] *Mulai dari Mana?*
+- [x] Tambahkan **`OllamaProvider`** (dengan `network_security_config.xml` loopback-only + dokumentasi keamanan HTTPS/Tailscale).
+- [x] **Done Criteria:** Verifikasi Rust + Android hijau (`38/38` Rust tests, `22/22` Android unit tests, `lintDebug` bersih); degradasi aman saat API key kosong/offline/gagal teruji. *(Tinggal uji manual end-to-end dengan API key pribadi di HP fisik).*
 
 ---
 

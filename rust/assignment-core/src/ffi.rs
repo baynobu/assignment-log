@@ -1,3 +1,4 @@
+use crate::ai_schema::{build_ai_prompt_json, validate_ai_response_json};
 use crate::envelope::{encode_result, CoreError, ErrorCode};
 use crate::html_to_md::convert_html_to_markdown_json;
 use crate::quick_parser::parse_quick_input_json;
@@ -91,6 +92,24 @@ pub extern "system" fn Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_
     handle_jni_json_call(env, request_json, convert_html_to_markdown_json)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_nativeBuildAiPrompt(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    request_json: JString<'_>,
+) -> jstring {
+    handle_jni_json_call(env, request_json, build_ai_prompt_json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_nativeValidateAiResponse(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    request_json: JString<'_>,
+) -> jstring {
+    handle_jni_json_call(env, request_json, validate_ai_response_json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +171,26 @@ mod tests {
                 .and_then(Value::as_str),
             Some("Modul 1")
         );
+    }
+
+    #[test]
+    fn panic_guard_dispatches_ai_schema_calls() {
+        let prompt_json = dispatch_with_panic_guard(
+            r#"{"action":"BREAKDOWN_STEPS","taskContext":{"title":"Buat REST API Rust"}}"#,
+            build_ai_prompt_json,
+        );
+        let Ok(prompt_parsed) = serde_json::from_str::<Value>(&prompt_json) else {
+            panic!("expected valid ok envelope json");
+        };
+        assert_eq!(prompt_parsed.get("ok").and_then(Value::as_bool), Some(true));
+
+        let val_json = dispatch_with_panic_guard(
+            r#"{"action":"BREAKDOWN_STEPS","rawModelOutput":"```json\n{\"summary\":\"Ringkas\",\"steps\":[\"Siapkan endpoint\"]}\n```"}"#,
+            validate_ai_response_json,
+        );
+        let Ok(val_parsed) = serde_json::from_str::<Value>(&val_json) else {
+            panic!("expected valid ok envelope json");
+        };
+        assert_eq!(val_parsed.get("ok").and_then(Value::as_bool), Some(true));
     }
 }

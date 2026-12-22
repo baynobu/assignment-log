@@ -1,7 +1,9 @@
 package io.github.baynobu.assignmentlog
 
 import android.app.Application
+import io.github.baynobu.assignmentlog.ai.AiAssistantService
 import io.github.baynobu.assignmentlog.data.db.AssignmentDatabase
+import io.github.baynobu.assignmentlog.data.prefs.SecureKeyStore
 import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
 import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
@@ -20,6 +22,16 @@ class AssignmentLogApp : Application() {
 
     val preferencesRepository: SemesterPreferencesRepository by lazy {
         SemesterPreferencesRepository(this)
+    }
+
+    val secureKeyStore: SecureKeyStore by lazy {
+        SecureKeyStore(this)
+    }
+
+    val aiAssistantService: AiAssistantService by lazy {
+        AiAssistantService(
+            geminiApiKeyProvider = { secureKeyStore.getGeminiApiKey() },
+        )
     }
 
     val repository: AssignmentRepository by lazy {

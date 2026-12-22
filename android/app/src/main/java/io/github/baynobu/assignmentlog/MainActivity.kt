@@ -32,6 +32,7 @@ import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.notifications.NotificationHelper
 import io.github.baynobu.assignmentlog.ui.AppTab
 import io.github.baynobu.assignmentlog.ui.MainViewModel
+import io.github.baynobu.assignmentlog.ui.components.AiActionHostDialog
 import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
 import io.github.baynobu.assignmentlog.ui.screens.GroupPblScreen
 import io.github.baynobu.assignmentlog.ui.screens.LogScreen
@@ -54,7 +55,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             AssignmentLogTheme {
                 val vm: MainViewModel = viewModel(
-                    factory = MainViewModel.factory(app.repository),
+                    factory = MainViewModel.factory(
+                        repository = app.repository,
+                        secureKeyStore = app.secureKeyStore,
+                        aiService = app.aiAssistantService,
+                    ),
                 )
                 AssignmentLogRoot(
                     viewModel = vm,
@@ -86,6 +91,8 @@ private fun AssignmentLogRoot(
     onConsumeExternalTaskId: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val aiTestState by viewModel.aiTestState.collectAsStateWithLifecycle()
+    val aiActionState by viewModel.aiActionState.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.LOG) }
     var selectedTaskId by remember { mutableStateOf<Long?>(null) }
@@ -113,10 +120,16 @@ private fun AssignmentLogRoot(
         BackHandler { showSettings = false }
         SettingsScreen(
             state = state,
+            aiTestState = aiTestState,
             onBack = { showSettings = false },
             onSaveSemester = viewModel::updateSemesterConfig,
             onSaveNotificationSettings = viewModel::updateNotificationSettings,
             onRescheduleReminders = viewModel::rescheduleReminders,
+            onSaveAiConfig = viewModel::updateAiConfig,
+            onSaveGeminiApiKey = viewModel::saveGeminiApiKey,
+            onClearGeminiApiKey = viewModel::clearGeminiApiKey,
+            onTestAiConnection = viewModel::testAiConnection,
+            onClearAiTestState = viewModel::clearAiTestState,
             onSaveCourse = viewModel::saveCourse,
             onToggleCourseArchived = viewModel::setCourseArchived,
             onSaveMilestone = viewModel::saveMilestone,
@@ -139,6 +152,37 @@ private fun AssignmentLogRoot(
             onDeleteMaterial = viewModel::deleteMaterial,
             onLinkTask = viewModel::linkTaskMaterial,
             onUnlinkTask = viewModel::unlinkTaskMaterial,
+            onExtractTaskWithAi = viewModel::requestExtractTaskFromMaterial,
+        )
+        AiActionHostDialog(
+            actionState = aiActionState,
+            courses = state.activeCourses,
+            totalWeeks = state.semesterConfig.totalWeeks,
+            onDismiss = viewModel::dismissAiDialog,
+            onOpenSettings = {
+                selectedMaterialId = null
+                showSettings = true
+            },
+            onConfirmExtractedTask = { matId, title, notes, courseId, week, deadline, mode, group, type, criteria ->
+                viewModel.applyExtractedTaskFromMaterial(
+                    materialId = matId,
+                    title = title,
+                    notes = notes,
+                    courseId = courseId,
+                    weekNumber = week,
+                    deadlineIso = deadline,
+                    workMode = mode,
+                    groupName = group,
+                    taskType = type,
+                    selectedCriteria = criteria,
+                    onCreated = { newTaskId ->
+                        selectedMaterialId = null
+                        selectedTaskId = newTaskId
+                    },
+                )
+            },
+            onConfirmChecklistItems = viewModel::applyAiChecklistItems,
+            onAppendStartGuideNotes = viewModel::appendStartGuideToTaskNotes,
         )
         return
     }
@@ -150,6 +194,7 @@ private fun AssignmentLogRoot(
             courses = state.activeCourses,
             allMaterials = state.materials,
             totalWeeks = state.semesterConfig.totalWeeks,
+            activeAiProvider = state.semesterConfig.aiProvider,
             onBack = { selectedTaskId = null },
             onSaveTask = viewModel::updateTask,
             onDeleteTask = viewModel::deleteTask,
@@ -159,6 +204,35 @@ private fun AssignmentLogRoot(
             onOpenMaterial = { selectedMaterialId = it },
             onLinkMaterial = viewModel::linkTaskMaterial,
             onUnlinkMaterial = viewModel::unlinkTaskMaterial,
+            onAiBreakdownSteps = viewModel::requestBreakdownStepsForTask,
+            onAiExtractCriteria = viewModel::requestExtractCriteriaForTask,
+            onAiStartGuide = viewModel::requestStartGuideForTask,
+        )
+        AiActionHostDialog(
+            actionState = aiActionState,
+            courses = state.activeCourses,
+            totalWeeks = state.semesterConfig.totalWeeks,
+            onDismiss = viewModel::dismissAiDialog,
+            onOpenSettings = {
+                selectedTaskId = null
+                showSettings = true
+            },
+            onConfirmExtractedTask = { matId, title, notes, courseId, week, deadline, mode, group, type, criteria ->
+                viewModel.applyExtractedTaskFromMaterial(
+                    materialId = matId,
+                    title = title,
+                    notes = notes,
+                    courseId = courseId,
+                    weekNumber = week,
+                    deadlineIso = deadline,
+                    workMode = mode,
+                    groupName = group,
+                    taskType = type,
+                    selectedCriteria = criteria,
+                )
+            },
+            onConfirmChecklistItems = viewModel::applyAiChecklistItems,
+            onAppendStartGuideNotes = viewModel::appendStartGuideToTaskNotes,
         )
         return
     }

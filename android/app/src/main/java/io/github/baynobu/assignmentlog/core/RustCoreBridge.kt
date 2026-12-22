@@ -38,6 +38,12 @@ object RustCoreBridge {
     @JvmStatic
     private external fun nativeConvertHtmlToMarkdown(requestJson: String): String?
 
+    @JvmStatic
+    private external fun nativeBuildAiPrompt(requestJson: String): String?
+
+    @JvmStatic
+    private external fun nativeValidateAiResponse(requestJson: String): String?
+
     fun isNativeReady(): Boolean = nativeLoaded
 
     internal fun <T> encodeRequest(serializer: KSerializer<T>, value: T): String =
@@ -115,6 +121,24 @@ object RustCoreBridge {
         val payload = encodeRequest(HtmlToMarkdownRequestDto.serializer(), request)
         val raw = nativeConvertHtmlToMarkdown(payload)
         return decodeEnvelope(raw, HtmlToMarkdownResponseDto.serializer())
+    }
+
+    fun buildAiPrompt(request: BuildAiPromptRequestDto): Result<BuildAiPromptResponseDto> {
+        if (!nativeLoaded) {
+            return JvmCoreFallback.buildAiPrompt(request)
+        }
+        val payload = encodeRequest(BuildAiPromptRequestDto.serializer(), request)
+        val raw = nativeBuildAiPrompt(payload)
+        return decodeEnvelope(raw, BuildAiPromptResponseDto.serializer())
+    }
+
+    fun validateAiResponse(request: ValidateAiResponseRequestDto): Result<ValidateAiResponseResultDto> {
+        if (!nativeLoaded) {
+            return JvmCoreFallback.validateAiResponse(request)
+        }
+        val payload = encodeRequest(ValidateAiResponseRequestDto.serializer(), request)
+        val raw = nativeValidateAiResponse(payload)
+        return decodeEnvelope(raw, ValidateAiResponseResultDto.serializer())
     }
 }
 
@@ -306,5 +330,66 @@ internal object JvmCoreFallback {
                 charCount = stripped.length,
                 looksLikeEmptyJsPage = stripped.length < 40,
             )
+        }
+
+    fun buildAiPrompt(request: BuildAiPromptRequestDto): Result<BuildAiPromptResponseDto> =
+        runCatching {
+            val mat = request.materialMarkdown?.trim().orEmpty()
+            val ctx = request.taskContext
+            if (request.action == AiAction.EXTRACT_TASK && mat.isEmpty() &&
+                (ctx == null || (ctx.title.isBlank() && ctx.notes.isBlank()))
+            ) {
+                throw CoreException(ErrorCode.INVALID_INPUT, "Diperlukan materi atau catatan tugas.")
+            }
+            if ((request.action == AiAction.BREAKDOWN_STEPS || request.action == AiAction.START_GUIDE) &&
+                (ctx == null || ctx.title.isBlank())
+            ) {
+                throw CoreException(ErrorCode.INVALID_INPUT, "Konteks judul tugas diperlukan.")
+            }
+            val limit = request.maxContextChars.coerceIn(1_000, 100_000)
+            val truncated = mat.length > limit
+            val snippet = if (truncated) mat.take(limit) else mat
+            val system = "Balas HANYA dengan satu objek JSON valid untuk aksi ${request.action.name}."
+            val user = buildString {
+                if (ctx != null && ctx.title.isNotBlank()) {
+                    append("Judul: ${ctx.title}\n")
+                    if (ctx.notes.isNotBlank()) append("Catatan: ${ctx.notes}\n")
+                }
+                if (snippet.isNotEmpty()) {
+                    append("Materi:\n$snippet\n")
+                }
+            }
+            BuildAiPromptResponseDto(systemPrompt = system, userPrompt = user, truncated = truncated)
+        }
+
+    fun validateAiResponse(request: ValidateAiResponseRequestDto): Result<ValidateAiResponseResultDto> =
+        runCatching {
+            val trimmed = request.rawModelOutput.trim()
+            if (trimmed.isEmpty()) {
+                throw CoreException(ErrorCode.INVALID_INPUT, "Respons model AI kosong.")
+            }
+            val start = trimmed.indexOf('{')
+            val end = trimmed.lastIndexOf('}')
+            if (start < 0 || end <= start) {
+                throw CoreException(ErrorCode.INVALID_JSON, "Output AI tidak memuat objek JSON valid.")
+            }
+            val jsonSlice = trimmed.substring(start, end + 1)
+            when (request.action) {
+                AiAction.EXTRACT_TASK -> {
+                    val draft = RustCoreBridge.json.decodeFromString(AiTaskDraftDto.serializer(), jsonSlice)
+                    ValidateAiResponseResultDto(action = AiAction.EXTRACT_TASK, taskDraft = draft)
+                }
+                AiAction.BREAKDOWN_STEPS -> {
+                    val draft = RustCoreBridge.json.decodeFromString(AiBreakdownDraftDto.serializer(), jsonSlice)
+                    if (draft.steps.isEmpty()) {
+                        throw CoreException(ErrorCode.INVALID_INPUT, "Daftar langkah kerja kosong.")
+                    }
+                    ValidateAiResponseResultDto(action = AiAction.BREAKDOWN_STEPS, breakdownDraft = draft)
+                }
+                AiAction.START_GUIDE -> {
+                    val draft = RustCoreBridge.json.decodeFromString(AiStartGuideDraftDto.serializer(), jsonSlice)
+                    ValidateAiResponseResultDto(action = AiAction.START_GUIDE, startGuideDraft = draft)
+                }
+            }
         }
 }
