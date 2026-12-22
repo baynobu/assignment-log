@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-22
-- **Fase Aktif:** Fase 0 — Perencanaan & Dokumentasi *Source of Truth* (**SELESAI**)
+- **Fase Aktif:** Fase 1 — Bootstrap Rust Core (**SELESAI**)
 - **Target Rilis MVP:** Awal Februari 2027 (sebelum semester aktif)
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** Diinisialisasi — `main` (bootstrap `.gitignore`, `LICENSE`, `README.md`), `develop` (sinkron dengan `main`), dan branch kerja **`docs/phase0-source-of-truth`** sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `docs/phase0-source-of-truth`
+- **Status Git:** PR Fase 0 (`docs/phase0-source-of-truth`) sudah di-merge ke `develop` (`6682095`). Branch kerja **`feat/phase1-rust-core`** berisi 5 commit atomic dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase1-rust-core`
 
 ---
 
@@ -30,6 +30,16 @@
   - `docs/03-ui-wireflow.md` — Navigasi, Mermaid wireflow, spesifikasi layar Material 3.
   - `docs/04-roadmap.md` — Checklist eksekusi 6 fase menuju rilis Februari 2027.
 - **Catatan Obsidian dibuat:** `Personal Vault/01-Projects/assignment-log - Architecture & Status.md`.
+- **Fase 1 — Rust Core (`rust/assignment-core`) selesai & terverifikasi:**
+  - Workspace `rust/Cargo.toml` (release profile `lto`, `opt-level = "s"`, `strip`, `panic = "abort"`), `rust/Cargo.lock` ter-commit, dan crate `rust/assignment-core` (`cdylib` + `rlib`, hanya dependensi `serde` & `serde_json`).
+  - Lints aman & *panic-free* aktif di seluruh crate dan modul logika: `#![forbid(unsafe_code)]` dan `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
+  - `rust/assignment-core/src/envelope.rs` — Kontrak JSON `ApiEnvelope<T>` (`ok`/`data`/`error`), `ErrorCode`, `CoreError`, `decode_request`, `encode_result`.
+  - `rust/assignment-core/src/models.rs` — Enum domain bersama (`WorkMode`, `TaskType`, `MilestoneKind`, `UrgencyLevel`, `ReminderKind`) berformat `SCREAMING_SNAKE_CASE`.
+  - `rust/assignment-core/src/date_utils.rs` — Kalender Gregorian murni (`CivilDate`, algoritma Howard Hinnant, validasi kabisat, ISO weekday, konversi epoch-ms ↔ waktu lokal dengan `tz_offset_minutes` eksplisit).
+  - `rust/assignment-core/src/week_engine.rs` — `compute_week_plan` / `compute_week_plan_json` (Minggu 1–17, status semester, hitung mundur milestone UTS/PBL/UAS) dan `compute_tasks_urgency` / `compute_tasks_urgency_json` (7 level urgensi + bonus prioritas PBL).
+  - `rust/assignment-core/src/quick_parser.rs` — `parse_quick_input` / `parse_quick_input_json` (deteksi `(PBL)`/kelompok, `DL <tanggal>` relatif/numerik/bulan ID-EN + rollover tahun, `minggu ke-N` + fallback `semesterStartIso`, pencocokan `shortCode`/nama matkul, klasifikasi `TaskType`, dan `confidence`).
+  - `rust/assignment-core/src/reminder_engine.rs` — `compute_reminders` / `compute_reminders_json` (pengingat bertingkat H-3/H-1/H-0 dengan prefix `[PBL]`, daily morning digest, pengingat mingguan tugas tanpa deadline, terurut deterministik).
+  - **Hasil Verifikasi:** `cargo fmt --all -- --check` (0 diff), `cargo clippy --all-targets -- -D warnings` (0 warnings), `cargo test --all-targets` (**23/23 tests passed**).
 
 ---
 
@@ -40,6 +50,7 @@
 4. **Dukungan materi MVP:** PDF lokal, URL web modul (GitBook/Codelabs/GitHub Pages → Markdown bersih), foto/teks cepat, dan catatan/insight dosen per minggu. Parsing `.pptx` mentah **ditunda** (di luar MVP).
 5. **Kolaborasi PBL:** Tanpa multi-user/login/cloud sync; cukup mode filter `Kelompok / PBL` + field metadata kelompok + checklist sub-tugas sendiri.
 6. **Hardware note:** Laptop dev (i5-4200U, 8 GB RAM) → hindari emulator berat bersamaan dengan Docker/Ollama; build dengan `JAVA_HOME` ke JBR Android Studio.
+7. **Zero-bloat Rust date/parser core (Fase 1):** Kalender Gregorian (`date_utils.rs`) dan `quick_parser.rs` ditulis murni dengan Rust `std` (tanpa crate `chrono`/`regex`), menghasilkan hanya 11 paket di `Cargo.lock` dan kompilasi < 4 detik. `ReminderSettings` & `UrgencyRequest` menerima `timezoneOffsetMinutes` eksplisit (default `+420` WIB) agar hasil deterministik lintas laptop WIB dan runner CI UTC.
 
 ---
 
@@ -52,17 +63,13 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `docs/phase0-source-of-truth` → `develop` di GitHub dan merge.
-2. Setelah `develop` ter-update, masuk ke **Fase 1 — Bootstrap Rust Core (`docs/04-roadmap.md`)**:
-   - `git checkout develop && git pull origin develop`
-   - Buat branch `feat/phase1-rust-core` dari `develop`.
-   - Scaffold `rust/Cargo.toml` (workspace) + `rust/assignment-core/` dengan `#![forbid(unsafe_code)]` (di modul logika) & `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
-   - Implementasikan & unit test modul murni pertama di `assignment-core`:
-     - `envelope.rs` (format JSON `ok`/`error`)
-     - `week_engine.rs` (kalkulasi Minggu ke-1..17 & milestone UTS/UAS/Presentasi PBL)
-     - `quick_parser.rs` (ekstrak `(PBL)`, `DL <tanggal>`, tipe tugas, minggu)
-     - `reminder_engine.rs` (aturan notifikasi bertingkat & digest)
-   - Commit atomic + push otomatis ke `origin/feat/phase1-rust-core`, perbarui `HANDOFF.md`, lalu konfirmasi ke user untuk PR & merge manual.
+1. *(Manual oleh user)* Buka PR `feat/phase1-rust-core` → `develop` di GitHub dan merge.
+2. Setelah `develop` ter-update, masuk ke **Fase 2 — Android Scaffold, JNI Bridge & Room DB (`docs/04-roadmap.md`)**:
+   - `git checkout develop` lalu `git pull origin develop`
+   - Buat branch `feat/phase2-android-mvp-core` dari `develop`.
+   - Tambahkan `jni` + modul terisolasi `rust/assignment-core/src/ffi.rs` (pindahkan `#![forbid(unsafe_code)]` tetap di semua modul logika, hanya lapisan JNI di `ffi.rs` yang mengekspos fungsi `Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_*`) lalu build 3 ABI `.so` via `cargo ndk`.
+   - Scaffold proyek Android di `android/` (Kotlin + Jetpack Compose Material 3 + Room + DataStore + `kotlinx.serialization`) + `RustCoreBridge.kt` + skema Room DB (`Course`, `Task`, `TaskChecklistItem`, `Material`, `TaskMaterialCrossRef`, `Milestone`) & layar inti MVP offline (`Log`, `Quick Add`, `Minggu 1–17`, `Kelompok`, `Detail Tugas`, `Settings`).
+   - Pastikan `./gradlew lintDebug testDebugUnitTest assembleDebug` hijau, commit atomic + push ke `origin/feat/phase2-android-mvp-core`, perbarui `HANDOFF.md`, lalu konfirmasi PR manual ke user.
 
 ---
 
@@ -70,3 +77,4 @@
 | Tanggal | Ringkasan | Hasil Verifikasi |
 | :--- | :--- | :--- |
 | 2026-12-22 | Brainstorming, penguncian stack A & nama `assignment-log`, pembuatan paket docs *Source of Truth* + catatan Obsidian | Docs-only (belum ada kode) |
+| 2026-12-22 | Fase 1 (`feat/phase1-rust-core`): bootstrap Rust workspace `assignment-core` + implementasi `envelope`, `models`, `date_utils`, `week_engine`, `quick_parser`, `reminder_engine` + update docs | `cargo fmt` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` 23/23 passed |
