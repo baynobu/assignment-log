@@ -1,4 +1,5 @@
 use crate::envelope::{encode_result, CoreError, ErrorCode};
+use crate::html_to_md::convert_html_to_markdown_json;
 use crate::quick_parser::parse_quick_input_json;
 use crate::reminder_engine::compute_reminders_json;
 use crate::week_engine::{compute_tasks_urgency_json, compute_week_plan_json};
@@ -81,6 +82,15 @@ pub extern "system" fn Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_
     handle_jni_json_call(env, request_json, compute_reminders_json)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_io_github_baynobu_assignmentlog_core_RustCoreBridge_nativeConvertHtmlToMarkdown(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    request_json: JString<'_>,
+) -> jstring {
+    handle_jni_json_call(env, request_json, convert_html_to_markdown_json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +132,25 @@ mod tests {
                 .and_then(|d| d.get("currentWeek"))
                 .and_then(Value::as_u64),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn panic_guard_dispatches_html_to_markdown_call() {
+        let json = dispatch_with_panic_guard(
+            r#"{"html":"<main><h1>Modul 1</h1><p>Pengenalan Rust dan Android JNI dengan detail lengkap untuk mahasiswa semester enam.</p></main>","sourceUrl":"https://example.com/m1"}"#,
+            convert_html_to_markdown_json,
+        );
+        let Ok(parsed) = serde_json::from_str::<Value>(&json) else {
+            panic!("expected valid ok envelope json");
+        };
+        assert_eq!(parsed.get("ok").and_then(Value::as_bool), Some(true));
+        assert_eq!(
+            parsed
+                .get("data")
+                .and_then(|d| d.get("title"))
+                .and_then(Value::as_str),
+            Some("Modul 1")
         );
     }
 }

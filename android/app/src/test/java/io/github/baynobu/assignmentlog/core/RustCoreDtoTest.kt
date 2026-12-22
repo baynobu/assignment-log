@@ -166,4 +166,26 @@ class RustCoreDtoTest {
         assertEquals(28L, plan.daysUntilNextMilestone)
         assertEquals(17, plan.weeks.size)
     }
+
+    @Test
+    fun decodesRustHtmlToMarkdownEnvelope() {
+        val rustJson = """
+            {
+              "ok": true,
+              "data": {
+                "title": "Modul 3: Compose",
+                "markdown": "# Modul 3\n\nBelajar Room DB",
+                "charCount": 25,
+                "looksLikeEmptyJsPage": false
+              }
+            }
+        """.trimIndent()
+
+        val result = RustCoreBridge.decodeEnvelope(rustJson, HtmlToMarkdownResponseDto.serializer())
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals("Modul 3: Compose", data.title)
+        assertEquals(25, data.charCount)
+        assertFalse(data.looksLikeEmptyJsPage)
+    }
 }

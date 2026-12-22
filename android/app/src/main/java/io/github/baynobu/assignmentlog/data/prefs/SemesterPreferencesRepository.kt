@@ -62,4 +62,20 @@ class SemesterPreferencesRepository(private val context: Context) {
             prefs[Keys.TOTAL_WEEKS] = totalWeeks.coerceIn(1, 52)
         }
     }
+
+    suspend fun updateNotificationSettings(
+        digestEnabled: Boolean,
+        digestHour: Int,
+        digestMinute: Int,
+        unscheduledReminderEnabled: Boolean,
+        weeklyUnscheduledDay: Int,
+    ) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.DIGEST_ENABLED] = digestEnabled
+            prefs[Keys.DIGEST_HOUR] = digestHour.coerceIn(0, 23)
+            prefs[Keys.DIGEST_MINUTE] = digestMinute.coerceIn(0, 59)
+            prefs[Keys.UNSCHEDULED_ENABLED] = unscheduledReminderEnabled
+            prefs[Keys.WEEKLY_UNSCHEDULED_DAY] = weeklyUnscheduledDay.coerceIn(1, 7)
+        }
+    }
 }

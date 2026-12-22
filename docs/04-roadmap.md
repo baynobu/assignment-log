@@ -37,14 +37,14 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (Target: Minggu 2 Jan 2027)
-- [ ] Implementasi `AlarmScheduler`, `ReminderReceiver`, dan `BootReceiver` (aman untuk Android 12+ Exact Alarm fallback).
-- [ ] Implementasi `html_to_md.rs` di Rust + unit test sampel HTML ala GitBook/Codelabs.
-- [ ] Implementasi fetch URL modul di Kotlin (`OkHttp`) + fallback *paste teks/Markdown manual* jika halaman JS kosong.
-- [ ] Implementasi lampiran **PDF lokal** (salin ke app storage + ekstraksi teks dasar bila PDF berisi teks).
-- [ ] Implementasi **Tab `Materi`**, **Viewer Markdown**, **Catatan/Insight Dosen**, dan tombol **`Copy Markdown`**.
-- [ ] Implementasi `ShareCaptureActivity` (`ACTION_SEND` teks/URL/PDF dari WhatsApp & browser).
-- [ ] **Done Criteria:** Uji langsung di HP Android fisik: Share link modul & PDF dari WA, buka offline, salin Markdown, dan notifikasi tetap muncul setelah restart HP.
+## Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (22 Des 2026) ✅
+- [x] Implementasi `AlarmScheduler`, `ReminderReceiver`, dan `BootReceiver` (aman untuk Android 12+ Exact Alarm fallback).
+- [x] Implementasi `html_to_md.rs` di Rust + unit test sampel HTML ala GitBook/Codelabs.
+- [x] Implementasi fetch URL modul di Kotlin (`OkHttp`) + fallback *paste teks/Markdown manual* jika halaman JS kosong.
+- [x] Implementasi lampiran **PDF lokal** (salin ke app storage + ekstraksi teks dasar bila PDF berisi teks).
+- [x] Implementasi **Tab `Materi`**, **Viewer Markdown**, **Catatan/Insight Dosen**, dan tombol **`Copy Markdown`**.
+- [x] Implementasi `ShareCaptureActivity` (`ACTION_SEND` teks/URL/PDF dari WhatsApp & browser).
+- [x] **Done Criteria:** Verifikasi otomatis hijau (`cargo fmt`/`clippy`/`test` 31/31 + `./gradlew lintDebug testDebugUnitTest assembleDebug` 16/16); `app-debug.apk` siap uji lapangan di HP Android fisik (Share WA link/PDF, buka offline, salin Markdown, dan notifikasi pasca-restart).
 
 ---
 

@@ -4,8 +4,16 @@ import android.app.Application
 import io.github.baynobu.assignmentlog.data.db.AssignmentDatabase
 import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
+import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
+import io.github.baynobu.assignmentlog.notifications.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AssignmentLogApp : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val database: AssignmentDatabase by lazy {
         AssignmentDatabase.getInstance(this)
     }
@@ -15,6 +23,18 @@ class AssignmentLogApp : Application() {
     }
 
     val repository: AssignmentRepository by lazy {
-        AssignmentRepository(database, preferencesRepository)
+        AssignmentRepository(
+            db = database,
+            prefs = preferencesRepository,
+            onRemindersInvalidated = { AlarmScheduler.rescheduleAll(this@AssignmentLogApp) },
+        )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        NotificationHelper.ensureChannels(this)
+        appScope.launch {
+            runCatching { AlarmScheduler.rescheduleAll(this@AssignmentLogApp) }
+        }
     }
 }

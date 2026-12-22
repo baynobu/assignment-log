@@ -36,6 +36,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :taskId")
     fun observeTaskWithDetailsById(taskId: Long): Flow<TaskWithDetails?>
 
+    @Query("SELECT * FROM tasks")
+    suspend fun getAllTasksSnapshot(): List<TaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTask(task: TaskEntity): Long
 
@@ -82,8 +85,14 @@ interface MaterialDao {
     @Query("SELECT * FROM materials WHERE weekNumber = :weekNumber ORDER BY createdAtEpochMs DESC")
     fun observeMaterialsByWeek(weekNumber: Int): Flow<List<MaterialEntity>>
 
+    @Query("SELECT * FROM materials WHERE id = :materialId")
+    suspend fun getMaterialById(materialId: Long): MaterialEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMaterial(material: MaterialEntity): Long
+
+    @Update
+    suspend fun updateMaterial(material: MaterialEntity)
 
     @Query("DELETE FROM materials WHERE id = :materialId")
     suspend fun deleteMaterial(materialId: Long)

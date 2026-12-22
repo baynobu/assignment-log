@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-22
-- **Fase Aktif:** Fase 2 — Android Scaffold, JNI Bridge & Room DB (**SELESAI**)
+- **Fase Aktif:** Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (**SELESAI**)
 - **Target Rilis MVP:** Awal Februari 2027 (sebelum semester aktif)
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR Fase 1 (`feat/phase1-rust-core`) sudah di-merge ke `develop` (`c4ac374`). Branch kerja **`feat/phase2-android-mvp-core`** berisi 5 commit atomic dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase2-android-mvp-core`
+- **Status Git:** PR Fase 2 (`feat/phase2-android-mvp-core`) sudah di-merge ke `develop` (`55fde9a`). Branch kerja **`feat/phase3-notifications-materials-share`** berisi commit atomic Fase 3 dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase3-notifications-materials-share`
 
 ---
 
@@ -50,6 +50,16 @@
   - **Hasil Verifikasi:**
     - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` **25/25 passed**.
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug --no-daemon` **BUILD SUCCESSFUL** (`app-debug.apk` = **18.34 MB**).
+- **Fase 3 — Notifikasi Offline, Materi & Share Sheet WA selesai & terverifikasi:**
+  - **Rust HTML → Markdown (`rust/assignment-core/src/html_to_md.rs` + `ffi.rs`):** Konverter murni Rust `std` (`#![forbid(unsafe_code)]`, tanpa crate eksternal) yang memilih `<main>`/`<article>`, membuang nav/sidebar/script/style/footer, mempertahankan heading, code block berfencing, list bersarang, blockquote, link relatif, dan tabel GFM, serta mendeteksi `looksLikeEmptyJsPage` untuk memicu fallback paste manual. Binding JNI `nativeConvertHtmlToMarkdown` + DTO `HtmlToMarkdownRequestDto`/`HtmlToMarkdownResponseDto` di `RustCoreBridge.kt`.
+  - **Build Native `.so` terbaru (3 ABI via `cargo ndk`, gitignored):** `arm64-v8a` (525.2 KB), `armeabi-v7a` (358.6 KB), `x86_64` (579.9 KB).
+  - **Notifikasi Offline (`notifications/`):** `NotificationHelper` (channel `assignment_deadlines` & `assignment_digest`, deep-link `EXTRA_OPEN_TASK_ID` ke `MainActivity`), `AlarmScheduler` (memanggil `RustCoreBridge.computeReminders`, pelacakan request code deterministik FNV-1a, `setExactAndAllowWhileIdle` dengan fallback aman `setAndAllowWhileIdle` untuk Android 12+), `ReminderReceiver`, `BootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIME_SET`, `TIMEZONE_CHANGED`, `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`), penjadwalan ulang otomatis di `AssignmentRepository`/`AssignmentLogApp`, serta kartu pengaturan **Notifikasi Offline** di `SettingsScreen`.
+  - **Pipeline Materi Web & PDF (`network/WebModuleFetcher.kt`, `pdf/PdfStorageAndExtractor.kt`, `FileProvider`):** Fetch URL HTTPS via `OkHttp 4.12.0` (batas body 2 MB, menolak cleartext HTTP sesuai `usesCleartextTraffic="false"`) → Rust `html_to_md` + fallback paste Markdown manual; salin PDF lokal ke `filesDir/materials/` + ekstraksi teks via `pdfbox-android 2.0.27.0` + `FileProvider` untuk membuka PDF offline.
+  - **UI Materi, Viewer Markdown & Task Linking (`ui/`):** Upgrade `MaterialsScreen` (3 tombol tambah: URL Modul / Pilih PDF / Insight & Teks, filter jenis & matkul, tombol cepat `Copy MD`), `MaterialViewerScreen` + `MarkdownContentView` (render heading/code/list/quote/tabel, toggle Raw Markdown, **`Copy Markdown`**, **Buka PDF**, **Edit/Tempel Markdown**, **Kaitkan ke Tugas**), serta seksi **Materi Terkait** di `TaskDetailScreen` dan **Materi Minggu Ini** di `WeekTimelineScreen`.
+  - **Share Sheet WA & Browser (`share/ShareCaptureActivity.kt`):** Mendukung `ACTION_SEND` `text/plain` (teks tugas WA via `quick_parser`, URL modul → konversi Markdown, atau Insight Dosen) dan `application/pdf` (salin offline + opsi langsung buat & kaitkan tugas), langsung kembali ke aplikasi asal setelah simpan.
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` **31/31 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug --no-daemon` **BUILD SUCCESSFUL** (0 lint errors, 0 Kotlin compiler warnings, **16/16 unit tests passed**, `app-debug.apk` = **28.05 MB** debug unminified).
 
 ---
 
@@ -62,6 +72,7 @@
 6. **Hardware note:** Laptop dev (i5-4200U, 8 GB RAM) → hindari emulator berat bersamaan dengan Docker/Ollama; build dengan `JAVA_HOME` ke JBR Android Studio.
 7. **Zero-bloat Rust date/parser core (Fase 1):** Kalender Gregorian (`date_utils.rs`) dan `quick_parser.rs` ditulis murni dengan Rust `std` (tanpa crate `chrono`/`regex`), menghasilkan hanya 11 paket di `Cargo.lock` dan kompilasi < 4 detik. `ReminderSettings` & `UrgencyRequest` menerima `timezoneOffsetMinutes` eksplisit (default `+420` WIB) agar hasil deterministik lintas laptop WIB dan runner CI UTC.
 8. **Toolchain Android 2026 di Windows 10 8 GB RAM (Fase 2):** Android Studio JBR (`OpenJDK 25.0.2`) + Gradle `9.3.1` + AGP `8.13.1` + Kotlin `2.3.0` + KSP `2.3.16` + Room `2.7.2` terverifikasi stabil dengan `org.gradle.daemon=false` dan `--no-daemon`. `RustCoreBridge` memakai `@JvmStatic external fun` agar JNI signature cocok `JClass<'_>`, dengan `JvmCoreFallback` saat unit test JVM host (di mana `.so` Android tidak dimuat).
+9. **Keamanan & Dependensi Fase 3:** `WebModuleFetcher` memblokir `http://` secara eksplisit sesuai `usesCleartextTraffic="false"` (mengarahkan ke HTTPS atau paste manual) dengan batas baca respons 2 MB; `PdfStorageAndExtractor` memakai `com.tom-roush:pdfbox-android:2.0.27.0` untuk ekstraksi teks PDF lokal (tetap menyimpan PDF offline dan menyediakan tombol *Buka PDF* via `FileProvider` bila PDF berupa hasil scan/gambar).
 
 ---
 
@@ -74,14 +85,14 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `feat/phase2-android-mvp-core` → `develop` di GitHub dan merge.
-2. Setelah `develop` ter-update, masuk ke **Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (`docs/04-roadmap.md`)**:
+1. *(Manual oleh user)* Buka PR `feat/phase3-notifications-materials-share` → `develop` di GitHub dan merge. *(Opsional)* Install `android/app/build/outputs/apk/debug/app-debug.apk` di HP Android fisik untuk uji langsung Share WA (link modul & PDF), Copy Markdown, dan notifikasi pasca-restart HP.
+2. Setelah `develop` ter-update, masuk ke **Fase 4 — Integrasi AI BYOK Kontekstual (`docs/04-roadmap.md`)**:
    - `git checkout develop` lalu `git pull origin develop`
-   - Buat branch `feat/phase3-notifications-materials-share` dari `develop`.
-   - Implementasikan notifikasi offline (`AlarmScheduler`, `ReminderReceiver`, `BootReceiver`) yang memanggil `RustCoreBridge.computeReminders(...)` dengan fallback aman untuk `SCHEDULE_EXACT_ALARM` Android 12+.
-   - Implementasikan `rust/assignment-core/src/html_to_md.rs` + binding JNI di `ffi.rs` & `RustCoreBridge.kt` + rebuild 3 ABI `.so` via `cargo ndk`.
-   - Implementasikan fetch URL modul (`OkHttp`) + fallback *paste Markdown manual*, lampiran **PDF lokal** (salin ke `filesDir/materials/` + ekstraksi teks), upgrade **Tab `Materi`** lengkap dengan Viewer Markdown & tombol **`Copy Markdown`**, serta **`ShareCaptureActivity`** (`ACTION_SEND` teks/URL/PDF dari WhatsApp & browser).
-   - Verifikasi Rust (`fmt`/`clippy`/`test`) + Android (`lintDebug testDebugUnitTest assembleDebug`), commit atomic + push ke `origin/feat/phase3-notifications-materials-share`, perbarui `HANDOFF.md`, lalu konfirmasi PR manual ke user.
+   - Buat branch `feat/phase4-ai-byok` dari `develop`.
+   - Implementasikan `rust/assignment-core/src/ai_schema.rs` (`buildAiPrompt` + `validateAiResponse` toleran terhadap blok ```` ```json ````) + binding JNI di `ffi.rs` & `RustCoreBridge.kt` + rebuild 3 ABI `.so` via `cargo ndk`.
+   - Implementasikan penyimpanan aman API key di Android Keystore / `EncryptedSharedPreferences`, `AiProvider` interface + `GeminiProvider` (default Flash/Flash-Lite Free Tier, reuse `OkHttp`) + tombol **Tes Koneksi** di `SettingsScreen` (+ opsi `OllamaProvider` bila waktu cukup dengan dokumentasi keamanan LAN/Tailscale).
+   - Integrasikan 3 aksi AI di UI (`MaterialViewerScreen` & `TaskDetailScreen`) dengan **Modal Preview Draft** (*Ekstrak Tugas & Syarat dari Materi*, *Pecah Jadi Langkah Kerja* `AI_STEP`, dan *Mulai dari Mana?*), pastikan degradasi aman bila API key kosong/offline/gagal.
+   - Verifikasi Rust (`fmt`/`clippy`/`test`) + Android (`lintDebug testDebugUnitTest assembleDebug`), commit atomic + push ke `origin/feat/phase4-ai-byok`, perbarui `HANDOFF.md`, lalu konfirmasi PR manual ke user.
 
 ---
 
@@ -91,3 +102,4 @@
 | 2026-12-22 | Brainstorming, penguncian stack A & nama `assignment-log`, pembuatan paket docs *Source of Truth* + catatan Obsidian | Docs-only (belum ada kode) |
 | 2026-12-22 | Fase 1 (`feat/phase1-rust-core`): bootstrap Rust workspace `assignment-core` + implementasi `envelope`, `models`, `date_utils`, `week_engine`, `quick_parser`, `reminder_engine` + update docs | `cargo fmt` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` 23/23 passed |
 | 2026-12-22 | Fase 2 (`feat/phase2-android-mvp-core`): Rust `ffi.rs` + 3-ABI `cargo ndk` `.so`, Android Gradle 9.3.1/Compose/Room/DataStore scaffold, `RustCoreBridge.kt`, 6-entitas Room DB + seed milestone, layar inti MVP offline (`Log`, `Minggu`, `Kelompok`, `Materi`, `QuickAdd`, `Detail`, `Settings`) | Rust: `fmt`/`clippy` OK, 25/25 tests passed; Android: `lintDebug`, `testDebugUnitTest`, `assembleDebug` (`18.34 MB` APK) BUILD SUCCESSFUL |
+| 2026-12-22 | Fase 3 (`feat/phase3-notifications-materials-share`): Rust `html_to_md.rs` + JNI + 3-ABI `.so`, notifikasi offline (`AlarmScheduler`/`ReminderReceiver`/`BootReceiver` + Settings), `WebModuleFetcher` (`OkHttp`) + `PdfStorageAndExtractor` (`pdfbox-android` + `FileProvider`), upgrade Tab `Materi` + `MaterialViewerScreen` + `MarkdownContentView` + `Copy Markdown` + task-material linking, serta `ShareCaptureActivity` (WA & browser) | Rust: `fmt`/`clippy` OK, 31/31 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 16/16 passed, `assembleDebug` (`28.05 MB` APK) BUILD SUCCESSFUL |

@@ -1,5 +1,6 @@
 package io.github.baynobu.assignmentlog.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,13 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,14 +47,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.baynobu.assignmentlog.core.TaskType
 import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.data.db.CourseEntity
+import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -57,6 +65,7 @@ import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 fun TaskDetailScreen(
     taskWithDetails: TaskWithDetails,
     courses: List<CourseEntity>,
+    allMaterials: List<MaterialEntity>,
     totalWeeks: Int,
     onBack: () -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
@@ -64,7 +73,11 @@ fun TaskDetailScreen(
     onAddChecklistItem: (Long, String) -> Unit,
     onToggleChecklistItem: (Long, Boolean) -> Unit,
     onDeleteChecklistItem: (Long) -> Unit,
+    onOpenMaterial: (Long) -> Unit,
+    onLinkMaterial: (taskId: Long, materialId: Long) -> Unit,
+    onUnlinkMaterial: (taskId: Long, materialId: Long) -> Unit,
 ) {
+    val context = LocalContext.current
     val task = taskWithDetails.task
     var title by remember(task.id) { mutableStateOf(task.title) }
     var notes by remember(task.id) { mutableStateOf(task.notes) }
@@ -80,6 +93,7 @@ fun TaskDetailScreen(
 
     var newChecklistText by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showLinkMaterialDialog by remember { mutableStateOf(false) }
 
     val assignedValid = DateFormatters.isValidIsoDate(assignedDate)
     val deadlineValid = deadlineIso.isBlank() || DateFormatters.isValidIsoDate(deadlineIso)
@@ -376,8 +390,142 @@ fun TaskDetailScreen(
                 }
             }
 
+            // Linked materials section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Materi Terkait (${taskWithDetails.materials.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        TextButton(onClick = { showLinkMaterialDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(" Lampirkan")
+                        }
+                    }
+
+                    if (taskWithDetails.materials.isEmpty()) {
+                        Text(
+                            text = "Belum ada materi/modul yang dikaitkan ke tugas ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        taskWithDetails.materials.forEach { mat ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenMaterial(mat.id) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mat.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    )
+                                    Text(
+                                        text = "${materialKindLabel(mat.kind)} · Minggu ${mat.weekNumber}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { ClipboardUtils.copyMaterialMarkdown(context, mat) },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = "Copy Markdown",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onUnlinkMaterial(task.id, mat.id) },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.LinkOff,
+                                        contentDescription = "Lepas tautan materi",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showLinkMaterialDialog) {
+        val linkedIds = taskWithDetails.materials.map { it.id }.toSet()
+        AlertDialog(
+            onDismissRequest = { showLinkMaterialDialog = false },
+            title = { Text("Lampirkan Materi ke Tugas") },
+            text = {
+                if (allMaterials.isEmpty()) {
+                    Text("Belum ada materi tersimpan. Tambahkan materi di tab Materi terlebih dahulu.")
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        allMaterials.forEach { mat ->
+                            val isLinked = linkedIds.contains(mat.id)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = isLinked,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            onLinkMaterial(task.id, mat.id)
+                                        } else {
+                                            onUnlinkMaterial(task.id, mat.id)
+                                        }
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mat.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = "${materialKindLabel(mat.kind)} · Minggu ${mat.weekNumber}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLinkMaterialDialog = false }) { Text("Selesai") }
+            },
+        )
     }
 
     if (showDeleteConfirm) {

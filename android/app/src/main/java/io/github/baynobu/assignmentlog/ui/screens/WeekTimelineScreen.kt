@@ -16,12 +16,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -34,11 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.baynobu.assignmentlog.core.MaterialKind
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.components.TaskCard
+import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
 @Composable
@@ -47,9 +53,11 @@ fun WeekTimelineScreen(
     onSelectWeek: (Int) -> Unit,
     onToggleTaskDone: (Long, Boolean) -> Unit,
     onOpenTaskDetail: (Long) -> Unit,
+    onOpenMaterial: (Long) -> Unit,
     onAddInsight: (title: String, content: String, weekNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var showInsightDialog by remember { mutableStateOf(false) }
 
     val totalWeeks = state.semesterConfig.totalWeeks
@@ -68,6 +76,9 @@ fun WeekTimelineScreen(
 
     val weekInsights = state.materials.filter {
         it.weekNumber == selectedWeek && it.kind == MaterialKind.LECTURER_INSIGHT
+    }
+    val weekMaterials = state.materials.filter {
+        it.weekNumber == selectedWeek && it.kind != MaterialKind.LECTURER_INSIGHT
     }
 
     LazyColumn(
@@ -260,7 +271,9 @@ fun WeekTimelineScreen(
         } else {
             items(weekInsights, key = { "insight-${it.id}" }) { insight ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenMaterial(insight.id) },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
@@ -276,7 +289,10 @@ fun WeekTimelineScreen(
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(18.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(
                                 text = insight.title,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -286,8 +302,79 @@ fun WeekTimelineScreen(
                                     text = insight.markdownContent,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 3: Materi Minggu Ini (PDF, Web Modul, Raw Text)
+        item {
+            Text(
+                text = "Materi Minggu $selectedWeek (${weekMaterials.size})",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        if (weekMaterials.isEmpty()) {
+            item {
+                Text(
+                    text = "Belum ada PDF atau modul web di Minggu ke-$selectedWeek. Tambah lewat tab Materi atau Share dari WA.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            items(weekMaterials, key = { "wmat-${it.id}" }) { mat ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenMaterial(mat.id) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = mat.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = materialKindLabel(mat.kind),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = { ClipboardUtils.copyMaterialMarkdown(context, mat) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Copy Markdown",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
