@@ -1,0 +1,77 @@
+# 04 — Roadmap Pengembangan (`assignment-log`)
+
+Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal Februari 2027** (~6 minggu dari 22 Desember 2026).
+
+> Setiap fase berakhir dengan commit *atomic* di branch fitur, verifikasi hijau, PR/merge ke `develop`, dan pembaruan **`HANDOFF.md`**.
+
+---
+
+## Fase 0 — Brainstorming & Dokumentasi *Source of Truth* (22 Des 2026) ✅
+- [x] Finalisasi stack (Kotlin + Compose + Room + Rust core tipis), nama (`assignment-log`), dan model BYOK.
+- [x] Bootstrap repo GitHub (`main` + `develop` + `.gitignore` + `LICENSE` MIT + `README.md`).
+- [x] Tulis `AGENTS.md`, `HANDOFF.md`, `docs/01–04` di branch `docs/phase0-source-of-truth` (menunggu PR & merge manual ke `develop`).
+- [x] Catat ringkasan proyek di Obsidian (`01-Projects/assignment-log - Architecture & Status.md`).
+
+---
+
+## Fase 1 — Bootstrap Rust Core (Target: Akhir Des 2026)
+- [ ] Buat branch `feat/phase1-rust-core` dari `develop` (setelah PR Fase 0 di-merge).
+- [ ] Setup workspace `rust/Cargo.toml` + crate `rust/assignment-core` (`cdylib` + `rlib`).
+- [ ] Aktifkan `#![forbid(unsafe_code)]` (modul logika) & `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
+- [ ] Implementasi & unit test:
+  - [ ] `envelope.rs` (format JSON `ok`/`error`)
+  - [ ] `week_engine.rs` (Minggu 1–17, milestone, urgency score)
+  - [ ] `quick_parser.rs` (ekstrak `(PBL)`, `DL <tanggal>`, tipe tugas, minggu, match kode matkul)
+  - [ ] `reminder_engine.rs` (H-3, H-1, H-0, digest harian, tugas tanpa DL)
+- [ ] **Done Criteria:** `cargo fmt`, `cargo clippy -- -D warnings`, dan `cargo test` hijau 100%. Commit `Cargo.lock`.
+
+---
+
+## Fase 2 — Android Scaffold, JNI Bridge & Room DB (Target: Minggu 1 Jan 2027)
+- [ ] Scaffold proyek Android di `android/` (Kotlin + Jetpack Compose Material 3 + Room + DataStore + kotlinx.serialization).
+- [ ] Implementasi `ffi.rs` di Rust + build 3 ABI `.so` via `cargo ndk`.
+- [ ] Implementasi `RustCoreBridge.kt` + unit test DTO serialization.
+- [ ] Implementasi Room DB lengkap (`Course`, `Task`, `TaskChecklistItem`, `Material`, `TaskMaterialCrossRef`, `Milestone`) + seed default milestone (Minggu 8 UTS, Minggu 16 Presentasi PBL, Minggu 17 UAS).
+- [ ] Implementasi layar inti MVP pertama: **Settings Semester & Matkul**, **Tab `Log` (Hari Ini)**, **Quick Add Sheet** (live preview `quick_parser` Rust), **Tab `Minggu` (1–17)**, **Tab `Kelompok` (PBL)**, dan **Detail Tugas** (checklist manual).
+- [ ] **Done Criteria:** `./gradlew lintDebug testDebugUnitTest assembleDebug` hijau dan bisa dipakai menggantikan Notion secara dasar (100% offline!).
+
+---
+
+## Fase 3 — Notifikasi Offline, Materi & Share Sheet WA (Target: Minggu 2 Jan 2027)
+- [ ] Implementasi `AlarmScheduler`, `ReminderReceiver`, dan `BootReceiver` (aman untuk Android 12+ Exact Alarm fallback).
+- [ ] Implementasi `html_to_md.rs` di Rust + unit test sampel HTML ala GitBook/Codelabs.
+- [ ] Implementasi fetch URL modul di Kotlin (`OkHttp`) + fallback *paste teks/Markdown manual* jika halaman JS kosong.
+- [ ] Implementasi lampiran **PDF lokal** (salin ke app storage + ekstraksi teks dasar bila PDF berisi teks).
+- [ ] Implementasi **Tab `Materi`**, **Viewer Markdown**, **Catatan/Insight Dosen**, dan tombol **`Copy Markdown`**.
+- [ ] Implementasi `ShareCaptureActivity` (`ACTION_SEND` teks/URL/PDF dari WhatsApp & browser).
+- [ ] **Done Criteria:** Uji langsung di HP Android fisik: Share link modul & PDF dari WA, buka offline, salin Markdown, dan notifikasi tetap muncul setelah restart HP.
+
+---
+
+## Fase 4 — Integrasi AI BYOK Kontekstual (Target: Minggu 3 Jan 2027)
+- [ ] Implementasi `ai_schema.rs` di Rust (`buildAiPrompt` + `validateAiResponse` toleran terhadap blok ```` ```json ````).
+- [ ] Implementasi penyimpanan aman API key (Android Keystore / EncryptedSharedPreferences).
+- [ ] Implementasi `AiProvider` interface + **`GeminiProvider`** (default Flash/Flash-Lite Free Tier) + tombol **Tes Koneksi** di Settings.
+- [ ] Integrasikan 3 aksi AI di UI dengan **Modal Preview Draft**:
+  - [ ] *Ekstrak Tugas & Syarat dari Materi*
+  - [ ] *Pecah Jadi Langkah Kerja* (`AI_STEP`)
+  - [ ] *Mulai dari Mana?*
+- [ ] *(Opsional jika waktu cukup)* Tambahkan **`OllamaProvider`** (dengan dokumentasi keamanan LAN/Tailscale).
+- [ ] **Done Criteria:** Uji end-to-end dengan API key pribadi; pastikan jika API key kosong/offline/gagal, aplikasi tidak crash dan menampilkan pesan jelas.
+
+---
+
+## Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (Target: Akhir Jan 2027)
+- [ ] Audit keamanan: pastikan nol API key di git history, `allowBackup="false"`, `usesCleartextTraffic="false"`, `cargo audit` bersih.
+- [ ] Tambahkan CI GitHub Actions (`.github/workflows/ci.yml`): Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest`.
+- [ ] Aktifkan R8 minify + resource shrink + Rust release profile (`lto`, `opt-level = "s"`, `strip`, `panic = "abort"`) & catat ukuran APK release.
+- [ ] Signing release APK dengan keystore pribadi di luar repo.
+- [ ] Lengkapi `README.md` (screenshot asli HP, GIF alur Share WA → Markdown → AI, instruksi build & BYOK).
+- [ ] Buka PR `develop` → `main`, pastikan CI hijau, publish GitHub Release `v0.1.0`.
+- [ ] **Done Criteria:** Aplikasi terpasang harian di HP sebelum kuliah Semester baru dimulai (Februari 2027).
+
+---
+
+## Fase 6 — Buffer & Field Test (Awal Feb 2027)
+- [ ] Pemakaian nyata minggu pertama kuliah; kumpulkan bug/friksi kecil di `HANDOFF.md` atau GitHub Issues.
+- [ ] Perencanaan fitur v0.2 (export Markdown Obsidian, backup/restore lokal, OCR foto slide, widget).
