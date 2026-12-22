@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.baynobu.assignmentlog.core.ChecklistSource
 import io.github.baynobu.assignmentlog.core.KnownCourseDto
+import io.github.baynobu.assignmentlog.core.MaterialKind
 import io.github.baynobu.assignmentlog.core.MilestoneInputDto
 import io.github.baynobu.assignmentlog.core.MilestoneKind
 import io.github.baynobu.assignmentlog.core.QuickParseRequestDto
@@ -25,6 +26,7 @@ import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
+import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -326,9 +328,52 @@ class MainViewModel(
         }
     }
 
+    fun saveMaterial(
+        title: String,
+        courseId: Long?,
+        weekNumber: Int,
+        kind: MaterialKind,
+        sourceUrl: String? = null,
+        localFilePath: String? = null,
+        markdownContent: String = "",
+        linkToTaskId: Long? = null,
+    ) {
+        viewModelScope.launch {
+            repository.saveMaterial(
+                title = title,
+                courseId = courseId,
+                weekNumber = weekNumber,
+                kind = kind,
+                sourceUrl = sourceUrl,
+                localFilePath = localFilePath,
+                markdownContent = markdownContent,
+                linkToTaskId = linkToTaskId,
+            )
+        }
+    }
+
+    fun updateMaterial(material: MaterialEntity) {
+        viewModelScope.launch {
+            repository.updateMaterial(material)
+        }
+    }
+
+    fun linkTaskMaterial(taskId: Long, materialId: Long) {
+        viewModelScope.launch {
+            repository.linkTaskMaterial(taskId, materialId)
+        }
+    }
+
+    fun unlinkTaskMaterial(taskId: Long, materialId: Long) {
+        viewModelScope.launch {
+            repository.unlinkTaskMaterial(taskId, materialId)
+        }
+    }
+
     fun deleteMaterial(materialId: Long) {
         viewModelScope.launch {
-            repository.deleteMaterial(materialId)
+            val deleted = repository.deleteMaterial(materialId)
+            PdfStorageAndExtractor.deleteLocalPdfIfExists(deleted?.localFilePath)
         }
     }
 
