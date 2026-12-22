@@ -1,0 +1,39 @@
+# Rust build artifacts
+/rust/target/
+*.rs.bk
+*.pdb
+
+# Android / Gradle
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+*.iml
+.idea/
+*.jks
+*.keystore
+!debug.keystore
+key.properties
+/android/app/src/main/jniLibs/**/*.so
+
+# Secrets / local env (BYOK safety)
+.env
+.env.*
+!.env.example
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs & temp
+*.log
+*.tmp
+
+# Built Android APKs & signature metadata
+*.apk
+*.idsig
