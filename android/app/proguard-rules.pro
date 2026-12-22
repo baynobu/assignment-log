@@ -3,8 +3,8 @@
     native <methods>;
 }
 
-# Keep kotlinx.serialization DTO serializers intact under R8
--keepattributes *Annotation*, InnerClasses
+# Keep kotlinx.serialization DTOs, enums, and serializers intact under R8
+-keepattributes *Annotation*, InnerClasses, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
@@ -12,13 +12,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep class io.github.baynobu.assignmentlog.core.** { *; }
 -keep,includedescriptorclasses class io.github.baynobu.assignmentlog.core.**$$serializer { *; }
--keepclassmembers class io.github.baynobu.assignmentlog.core.** {
-    *** Companion;
-}
--keepclasseswithmembers class io.github.baynobu.assignmentlog.core.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
+
+# pdfbox-android references optional JPEG2000 decoder not used for text extraction
+-dontwarn com.gemalto.jp2.JP2Decoder
 
 # Remove verbose logging calls in release builds
 -assumenosideeffects class android.util.Log {

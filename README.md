@@ -1,10 +1,13 @@
 # assignment-log
 
+[![CI](https://github.com/baynobu/assignment-log/actions/workflows/ci.yml/badge.svg)](https://github.com/baynobu/assignment-log/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Aplikasi Android **open-source, ringan, dan *local-first*** untuk mencatat log tugas kuliah harian, memantau deadline dalam struktur semester 1–17 minggu, memisahkan tugas **Individu vs Kelompok (PBL)**, mengelola materi kuliah (**PDF & web modul → Markdown**), dan memanfaatkan **AI kontekstual (BYOK)** untuk memecah tugas menjadi langkah kerja yang jelas.
 
 Dibangun dengan **Kotlin + Jetpack Compose (Material 3) + Room** dan **Rust Core tipis (`assignment-core`) via JNI**.
 
-> **Status:** Perencanaan / pra-implementasi (`v0.0.1-docs`). Target MVP siap pakai sebelum semester aktif awal Februari 2027.
+> **Status:** MVP **`v0.1.0`** siap rilis & uji harian (Fase 1–5 selesai; CI, R8 release hardening, dan audit keamanan hijau).
 
 ---
 
@@ -14,21 +17,35 @@ Mencatat tugas kuliah di aplikasi catatan serba-bisa sering terasa berat saat di
 `assignment-log` menyelesaikan itu dengan prinsip:
 - **Instan & Offline-First:** Semua tugas dan materi tersimpan di database lokal (Room/SQLite). Tanpa akun, tanpa login, tanpa cloud wajib.
 - **Struktur Semester 1–17 Minggu:** Mengikuti ritme perkuliahan nyata lengkap dengan milestone **UTS**, **Presentasi PBL**, dan **UAS**.
-- **Individu vs Kelompok (PBL):** Filter dan penandaan jelas agar beban koordinasi kelompok tidak tenggelam di antara tugas harian.
-- **Share Langsung dari WhatsApp / Browser:** Kirim link modul praktikum, teks pengumuman, atau file PDF langsung ke log tugas hari ini.
-- **Web Modul → Markdown:** Ubah halaman web praktikum (GitBook, GitHub Pages, Codelabs) menjadi Markdown bersih yang tersimpan offline—dan bisa langsung disalin (*Copy Markdown*) ke workflow belajar atau *coding agent* kamu.
-- **BYOK AI Kontekstual (Opsional):** Masukkan Gemini API Key milikmu sendiri (atau endpoint Ollama lokal) di menu Settings. AI membantu mengekstrak syarat tugas dari materi dan menyarankan langkah pengerjaan—bukan sekadar tab chatbot kosong. **100% fitur inti tetap jalan meski tanpa AI.**
+- **Individu vs Kelompok (PBL):** Tab khusus dan badge visual tegas agar beban koordinasi proyek kelompok tidak tenggelam di antara tugas harian.
+- **Share Langsung dari WhatsApp / Browser:** Kirim link modul praktikum, teks pengumuman, atau file PDF langsung ke log tugas atau materi dalam hitungan detik.
+- **Web Modul → Markdown:** Ubah halaman web praktikum (GitBook, GitHub Pages, Codelabs) menjadi Markdown bersih yang tersimpan offline—dan bisa langsung disalin (**Copy Markdown**) ke workflow belajar atau *coding agent*.
+- **BYOK AI Kontekstual (Opsional):** Masukkan Gemini API Key milikmu sendiri (atau endpoint Ollama lokal) di menu Settings. AI membantu mengekstrak syarat tugas dari materi, memecah checklist langkah kerja, dan memberi panduan *"mulai dari mana"* lewat **Modal Preview Draft**. **100% fitur inti tetap jalan tanpa AI dan tanpa internet.**
 
 ---
 
-## Fitur MVP (Rencana v0.1.0)
-- [ ] **Log Tugas Harian** — Riwayat tugas yang masuk per hari (*assigned date*) + quick-add cepat.
-- [ ] **Timeline Semester (Minggu 1–17)** — Termasuk penanda milestone UTS, Presentasi PBL, dan UAS.
-- [ ] **Pemisahan Individu vs Kelompok / PBL** — Tab/filter cepat, nama proyek/kelompok, dan checklist syarat/sub-tugas.
-- [ ] **Catatan / Insight Dosen** — Simpan poin penting perkuliahan langsung menempel di minggu & mata kuliah terkait.
-- [ ] **Input Materi** — Lampirkan PDF lokal, paste/Share URL web modul (→ Markdown offline), atau teks/catatan cepat.
-- [ ] **Notifikasi Lokal Offline** — Pengingat bertingkat berbasis `AlarmManager` + `BootReceiver` (aman pasca-restart) dan digest harian.
-- [ ] **Asisten AI (BYOK)** — Ekstrak judul/syarat tugas dari materi, pecah tugas jadi checklist, dan rekomendasi *"mulai dari mana"* (Gemini Free Tier default; Ollama lokal opsional).
+## Fitur MVP (`v0.1.0`)
+- [x] **Log Tugas Harian** — Riwayat tugas yang masuk per hari (`assignedDate`), strip prioritas deadline terdekat, filter cepat, dan Quick Add dengan live preview parser deterministik Rust (`(PBL)`, `DL <tanggal>`, tipe tugas, minggu, kode matkul).
+- [x] **Timeline Semester (Minggu 1–17)** — Fokus otomatis ke minggu aktif hari ini, hitung mundur milestone **UTS**, **Presentasi PBL**, dan **UAS**, lengkap dengan tugas, catatan dosen, dan materi per minggu.
+- [x] **Pemisahan Individu vs Kelompok / PBL** — Tab khusus `Kelompok`, pengelompokan berdasarkan `groupName`, badge `PBL`, dan checklist syarat/sub-tugas.
+- [x] **Catatan / Insight Dosen** — Simpan poin penting perkuliahan langsung menempel di minggu & mata kuliah terkait (termasuk dari Share teks WhatsApp).
+- [x] **Hub Materi (PDF & URL → Markdown)** — Fetch URL HTTPS → Markdown bersih offline di Rust (`html_to_md`) dengan fallback paste manual untuk halaman heavy-JS, salin PDF lokal ke app storage + ekstraksi teks + buka PDF via `FileProvider`, penautan ke tugas, dan tombol **`Copy Markdown`**.
+- [x] **Share Sheet Android (`ACTION_SEND`)** — Terima teks tugas, URL modul web, atau file PDF langsung dari WhatsApp & browser lalu kembali otomatis ke aplikasi asal.
+- [x] **Notifikasi Lokal Offline** — Pengingat bertingkat H-3/H-1/H-0, daily morning digest, dan pengingat mingguan tugas tanpa deadline via `AlarmManager` (fallback aman Android 12+ `SCHEDULE_EXACT_ALARM`) + `BootReceiver` tahan restart.
+- [x] **Asisten AI Kontekstual (BYOK)** — Abstraksi `AiProvider` (`GeminiProvider` Free Tier default + `OllamaProvider` lokal), enkripsi key di **AndroidKeyStore AES-256-GCM**, 3 aksi kontekstual (*Ekstrak Tugas & Syarat*, *Pecah Jadi Langkah Kerja*, *Mulai dari Mana?*) yang selalu melewati **Modal Preview Draft** sebelum disimpan ke Room DB.
+
+---
+
+## Cuplikan Layar & Alur Demo
+*(Tambahkan tangkapan layar asli dari HP Android fisik di folder `docs/assets/` sebelum publikasi rilis GitHub `v0.1.0`.)*
+
+| Layar | Fokus yang Ditampilkan | Lokasi Aset (Opsional) |
+| :--- | :--- | :--- |
+| **Tab `Log` & Quick Add** | Strip prioritas deadline + live preview parser `(PBL)` / `DL` | `docs/assets/01-log-quickadd.png` |
+| **Tab `Minggu` (1–17)** | Timeline minggu aktif, milestone UTS/PBL/UAS, & Insight Dosen | `docs/assets/02-week-timeline.png` |
+| **Tab `Kelompok` (PBL)** | Pengelompokan proyek PBL & progres checklist | `docs/assets/03-group-pbl.png` |
+| **Viewer Materi & Markdown** | Render Markdown offline, tombol `Copy Markdown`, & ekstrak AI | `docs/assets/04-material-viewer.png` |
+| **Share WA → Markdown → AI** | GIF singkat alur Share dari WhatsApp sampai Preview Draft AI | `docs/assets/05-share-ai-flow.gif` |
 
 ---
 
@@ -38,7 +55,7 @@ Mencatat tugas kuliah di aplikasi catatan serba-bisa sering terasa berat saat di
 ┌──────────────────────────────────────────────────────────┐
 │ Android App (Kotlin + Jetpack Compose Material 3)        │
 │ - UI Screens & Navigation   - Room DB (SQLite local)     │
-│ - Android Keystore (BYOK)   - OkHttp (AI & fetch URL)    │
+│ - AndroidKeyStore (BYOK)    - OkHttp (AI & fetch URL)    │
 │ - Share Intent & PDF Picker - AlarmManager + BootReceiver│
 └──────────────────────────┬───────────────────────────────┘
                            │ JNI (JSON contract)
@@ -53,51 +70,128 @@ Mencatat tugas kuliah di aplikasi catatan serba-bisa sering terasa berat saat di
 ```
 
 **Kenapa pakai Rust hanya di bagian ini?**  
-Aplikasi pencatat tugas tidak butuh Rust untuk CRUD database—Room/Kotlin sudah sangat cepat. Rust dipilih khusus untuk logika pemrosesan murni yang deterministik, bebas *panic* (`#![deny(clippy::unwrap_used)]`), mudah diuji cepat lewat `cargo test`, dan berpotensi *reusable* di luar Android.
+CRUD database lokal di Room/Kotlin sudah sangat cepat dan idiomatis. Rust dipilih khusus untuk logika pemrosesan murni yang deterministik, bebas *panic* (`#![deny(clippy::unwrap_used, clippy::expect_used)]`), `#![forbid(unsafe_code)]` di seluruh modul logika, dan teruji instan via `cargo test`.
+
+### Profil Ukuran Build (`v0.1.0`)
+- **Debug APK (unminified):** `28.74 MB`
+- **Release APK (R8 minify + resource shrink + 3 ABI Rust `lto`/`opt-level="s"`/`strip`):** **`9.03 MB`** *(~68,6% lebih kecil)*
+- **Rust `.so` per ABI:** `arm64-v8a` `577.7 KB` · `armeabi-v7a` `390.1 KB` · `x86_64` `639.2 KB`
 
 ---
 
-## Privasi & Keamanan (BYOK)
-- **Nol API key di repositori:** Pengguna memasukkan API key sendiri lewat menu Settings.
-- **Penyimpanan aman:** API key disimpan lokal dengan enkripsi **Android Keystore / EncryptedSharedPreferences**.
-- **Tanpa telemetry / iklan / Firebase:** Data tugas hanya hidup di perangkatmu. Data hanya keluar jika kamu sendiri menekan aksi fetch URL modul atau aksi AI.
+## Setup AI BYOK (Opsional)
+
+Aplikasi berjalan **100% offline tanpa AI** secara default (`Settings → AI Provider (BYOK) → Nonaktif`). Jika ingin mengaktifkan bantuan AI kontekstual:
+
+### Opsi 1: Gemini API (Free Tier — Disarankan)
+1. Buat API key pribadi di [Google AI Studio](https://aistudio.google.com/).
+2. Buka **Settings → AI Provider (BYOK)** di aplikasi, pilih **Gemini API (Free Tier)**.
+3. Tempel API key → tekan **Simpan API Key** (key langsung dienkripsi via **AndroidKeyStore AES-256-GCM** dan hanya ditampilkan termask `AIza••••1234`).
+4. Pilih model default `gemini-2.5-flash-lite` (atau `gemini-2.5-flash`) lalu tekan **Tes Koneksi**.
+5. **Catatan Privasi:** Kuota Free Tier Google AI Studio terpisah dari langganan consumer Google AI Pro dan dapat digunakan penyedia untuk evaluasi produk—hindari mengirim data pribadi sensitif.
+
+### Opsi 2: Ollama Lokal (Privasi Penuh di Perangkat Sendiri)
+Karena `usesCleartextTraffic="false"` aktif secara global demi keamanan, koneksi Ollama mendukung dua cara aman:
+1. **HTTPS via Tailscale Serve / Reverse Proxy (direkomendasikan untuk Wi-Fi/seluler):**
+   - Ekspos Ollama di laptop lewat HTTPS Tailscale (`https://<nama-host>.<tailnet>.ts.net`), masukkan ke kolom **Base URL Ollama**, pilih model (mis. `gemma3:1b`), lalu tekan **Tes Koneksi**.
+2. **USB Loopback (`adb reverse`):**
+   - Sambungkan HP ke laptop via USB debugging lalu jalankan:
+     ```powershell
+     adb reverse tcp:11434 tcp:11434
+     ```
+   - Gunakan `http://127.0.0.1:11434` di kolom **Base URL Ollama** (`network_security_config.xml` hanya mengizinkan cleartext pada host loopback `localhost`, `127.0.0.1`, dan `10.0.2.2`).
+   - Konteks materi otomatis dipotong ke ~8.000 karakter oleh Rust `ai_schema` agar aman untuk model ringan 1B–3B.
+
+---
+
+## Privasi & Keamanan
+- **Nol API key & rahasia di repositori:** Tidak ada key, keystore, atau `.env` yang di-commit.
+- **Enkripsi lokal:** `gemini_api_key` dienkripsi memakai **AndroidKeyStore AES-256-GCM** dan dikirim lewat header `x-goog-api-key` (bukan query string URL).
+- **Backup & jaringan ketat:** `android:allowBackup="false"`, `data_extraction_rules.xml` & `backup_rules.xml` mengecualikan seluruh domain data, `android:usesCleartextTraffic="false"`, serta `WebModuleFetcher` memblokir `http://`.
+- **Tanpa telemetry / iklan / Firebase:** Data hanya hidup di SQLite lokal perangkat. Data hanya keluar jika pengguna sendiri menekan tombol fetch URL modul atau aksi AI.
+- **Konfirmasi eksplisit untuk output AI:** AI tidak pernah menimpa Room DB secara diam-diam; seluruh saran selalu melewati **Modal Preview Draft**.
 
 ---
 
 ## Struktur Repositori
 ```text
 assignment-log/
+├── .github/workflows/ci.yml  # CI: Rust (fmt/clippy/test/audit) + Android (lint/test) + security checks
 ├── AGENTS.md                 # Panduan kerja developer & AI agent
 ├── HANDOFF.md                # Log konteks terakhir antar sesi
 ├── README.md
+├── LICENSE                   # MIT
 ├── docs/
 │   ├── 01-product-spec.md    # Spec produk, MVP, dan daftar Not Doing
 │   ├── 02-architecture.md    # Skema DB, kontrak JNI Rust, AI BYOK
 │   ├── 03-ui-wireflow.md     # Alur layar & spesifikasi Material 3
 │   └── 04-roadmap.md         # Roadmap 6 fase menuju rilis v0.1.0
-├── rust/                     # (Fase 1) Cargo workspace & assignment-core
-└── android/                  # (Fase 2) Proyek Android Kotlin + Compose
+├── rust/                     # Cargo workspace, Cargo.lock & crate assignment-core
+└── android/                  # Proyek Android Kotlin + Compose + Room
 ```
 
 ---
 
-## Build & Verifikasi *(tersedia setelah Fase 1–2)*
-Prasyarat: JDK 17+, Android SDK & NDK, Rust toolchain (`rustup`), `cargo-ndk`, dan Visual Studio C++ Build Tools (khusus host test di Windows).
+## Build, Verifikasi & Release Signing
 
+### Prasyarat
+- **JDK 17+** (di Windows, arahkan `JAVA_HOME` ke JBR Android Studio: `C:\Program Files\Android\Android Studio\jbr`)
+- **Android SDK & NDK** (Target SDK 35, Compile SDK 36, Min SDK 26)
+- **Rust toolchain (`rustup`)** dengan target Android (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`) dan **`cargo-ndk`**
+- **Visual Studio C++ Build Tools** (khusus menjalankan `cargo test` host di Windows)
+
+### 1. Verifikasi Rust Core & Build Native `.so`
 ```powershell
-# Rust core tests & lint
 cd rust
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test --all-targets
+cargo test --all-targets --locked
+cargo audit # jika cargo-audit terpasang secara lokal (otomatis jalan di CI)
 
-# Build native .so untuk Android
+# Build 3 ABI .so untuk Android (gitignored)
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
-
-# Build & test Android
-cd ../android
-./gradlew lintDebug testDebugUnitTest assembleDebug
 ```
+
+### 2. Verifikasi & Build Android (Debug & Release)
+```powershell
+# Di Windows PowerShell:
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+
+cd android
+.\gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon
+```
+*(Di Linux/macOS, gunakan `./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon`.)*
+
+### 3. Signing Release APK (Keystore di Luar Repositori)
+**Jangan pernah menaruh file `.jks`/`.keystore` atau `key.properties` ke dalam git.**
+
+1. **Buat keystore pribadi di luar repo** (sekali saja):
+   ```powershell
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v `
+     -keystore "$env:USERPROFILE\.android-keys\assignment-log-release.jks" `
+     -keyalg RSA -keysize 4096 -validity 10000 -alias assignment-log
+   ```
+2. **Opsi A — Otomatis lewat `android/key.properties` (gitignored):**
+   Buat file `android/key.properties` (jangan di-commit):
+   ```properties
+   storeFile=C:/Users/<USER>/.android-keys/assignment-log-release.jks
+   storePassword=<PASSWORD_KEYSTORE>
+   keyAlias=assignment-log
+   keyPassword=<PASSWORD_KEY>
+   ```
+   Lalu jalankan `.\gradlew.bat assembleRelease --no-daemon` untuk menghasilkan `android/app/build/outputs/apk/release/app-release.apk` yang sudah ditandatangani.
+   *(Sebagai alternatif, kamu juga bisa mengisi environment variable `ASSIGNMENT_LOG_KEYSTORE_FILE`, `ASSIGNMENT_LOG_KEYSTORE_PASSWORD`, `ASSIGNMENT_LOG_KEY_ALIAS`, dan `ASSIGNMENT_LOG_KEY_PASSWORD`.)*
+3. **Opsi B — Signing manual lewat `apksigner`:**
+   ```powershell
+   $bt = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
+   & "$bt\apksigner.bat" sign `
+     --ks "$env:USERPROFILE\.android-keys\assignment-log-release.jks" `
+     --ks-key-alias assignment-log `
+     --out "$env:USERPROFILE\Downloads\assignment-log-v0.1.0-release.apk" `
+     "android\app\build\outputs\apk\release\app-release-unsigned.apk"
+
+   & "$bt\apksigner.bat" verify --verbose "$env:USERPROFILE\Downloads\assignment-log-v0.1.0-release.apk"
+   ```
 
 ---
 
