@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -23,6 +25,36 @@ android {
         }
     }
 
+    val keystorePropsFile = rootProject.file("key.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.isFile) {
+            keystorePropsFile.inputStream().use(::load)
+        }
+    }
+    val releaseStorePath = keystoreProps.getProperty("storeFile")
+        ?: System.getenv("ASSIGNMENT_LOG_KEYSTORE_FILE")
+    val releaseStorePassword = keystoreProps.getProperty("storePassword")
+        ?: System.getenv("ASSIGNMENT_LOG_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = keystoreProps.getProperty("keyAlias")
+        ?: System.getenv("ASSIGNMENT_LOG_KEY_ALIAS")
+    val releaseKeyPassword = keystoreProps.getProperty("keyPassword")
+        ?: System.getenv("ASSIGNMENT_LOG_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -31,6 +63,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -44,6 +79,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

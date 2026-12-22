@@ -3,7 +3,7 @@ name = "assignment-core"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Deterministic offline core engines (week timeline, quick parser, reminder scheduler) for assignment-log"
+description = "Deterministic offline core engines (week timeline, quick parser, reminder scheduler, HTML-to-Markdown, AI schema) for assignment-log"
 
 [lib]
 name = "assignment_core"
