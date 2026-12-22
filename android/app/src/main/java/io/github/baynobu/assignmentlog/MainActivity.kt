@@ -1,0 +1,196 @@
+package io.github.baynobu.assignmentlog
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.ui.AppTab
+import io.github.baynobu.assignmentlog.ui.MainViewModel
+import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
+import io.github.baynobu.assignmentlog.ui.screens.GroupPblScreen
+import io.github.baynobu.assignmentlog.ui.screens.LogScreen
+import io.github.baynobu.assignmentlog.ui.screens.MaterialsScreen
+import io.github.baynobu.assignmentlog.ui.screens.SettingsScreen
+import io.github.baynobu.assignmentlog.ui.screens.TaskDetailScreen
+import io.github.baynobu.assignmentlog.ui.screens.WeekTimelineScreen
+import io.github.baynobu.assignmentlog.ui.theme.AssignmentLogTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val app = application as AssignmentLogApp
+        setContent {
+            AssignmentLogTheme {
+                val vm: MainViewModel = viewModel(
+                    factory = MainViewModel.factory(app.repository),
+                )
+                AssignmentLogRoot(viewModel = vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssignmentLogRoot(viewModel: MainViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var activeTab by remember { mutableStateOf(AppTab.LOG) }
+    var selectedTaskId by remember { mutableStateOf<Long?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
+    var quickAddMode by remember { mutableStateOf<WorkMode?>(null) }
+
+    val activeTask = selectedTaskId?.let { id ->
+        state.tasks.firstOrNull { it.task.id == id }
+    }
+
+    if (showSettings) {
+        BackHandler { showSettings = false }
+        SettingsScreen(
+            state = state,
+            onBack = { showSettings = false },
+            onSaveSemester = viewModel::updateSemesterConfig,
+            onSaveCourse = viewModel::saveCourse,
+            onToggleCourseArchived = viewModel::setCourseArchived,
+            onSaveMilestone = viewModel::saveMilestone,
+            onDeleteMilestone = viewModel::deleteMilestone,
+        )
+        return
+    }
+
+    if (activeTask != null) {
+        BackHandler { selectedTaskId = null }
+        TaskDetailScreen(
+            taskWithDetails = activeTask,
+            courses = state.activeCourses,
+            totalWeeks = state.semesterConfig.totalWeeks,
+            onBack = { selectedTaskId = null },
+            onSaveTask = viewModel::updateTask,
+            onDeleteTask = viewModel::deleteTask,
+            onAddChecklistItem = viewModel::addChecklistItem,
+            onToggleChecklistItem = viewModel::toggleChecklistItem,
+            onDeleteChecklistItem = viewModel::deleteChecklistItem,
+        )
+        return
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    quickAddMode = if (activeTab == AppTab.GROUP) {
+                        WorkMode.GROUP_PBL
+                    } else {
+                        WorkMode.INDIVIDUAL
+                    }
+                },
+            ) {
+                Icon(imageVector = Icons.Outlined.Add, contentDescription = "Tambah tugas cepat")
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = activeTab == AppTab.LOG,
+                    onClick = { activeTab = AppTab.LOG },
+                    icon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
+                    label = { Text("Log") },
+                )
+                NavigationBarItem(
+                    selected = activeTab == AppTab.WEEK,
+                    onClick = { activeTab = AppTab.WEEK },
+                    icon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
+                    label = { Text("Minggu") },
+                )
+                NavigationBarItem(
+                    selected = activeTab == AppTab.GROUP,
+                    onClick = { activeTab = AppTab.GROUP },
+                    icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
+                    label = { Text("Kelompok") },
+                )
+                NavigationBarItem(
+                    selected = activeTab == AppTab.MATERIALS,
+                    onClick = { activeTab = AppTab.MATERIALS },
+                    icon = { Icon(Icons.Outlined.FolderCopy, contentDescription = null) },
+                    label = { Text("Materi") },
+                )
+            }
+        },
+    ) { innerPadding ->
+        when (activeTab) {
+            AppTab.LOG -> LogScreen(
+                state = state,
+                onSelectFilter = viewModel::setFilter,
+                onToggleTaskDone = viewModel::toggleTaskDone,
+                onOpenTaskDetail = { selectedTaskId = it },
+                onOpenSettings = { showSettings = true },
+                modifier = Modifier.padding(innerPadding),
+            )
+
+            AppTab.WEEK -> WeekTimelineScreen(
+                state = state,
+                onSelectWeek = viewModel::selectWeek,
+                onToggleTaskDone = viewModel::toggleTaskDone,
+                onOpenTaskDetail = { selectedTaskId = it },
+                onAddInsight = { title, content, week ->
+                    viewModel.addLecturerInsight(title, content, week, courseId = null)
+                },
+                modifier = Modifier.padding(innerPadding),
+            )
+
+            AppTab.GROUP -> GroupPblScreen(
+                state = state,
+                onToggleTaskDone = viewModel::toggleTaskDone,
+                onOpenTaskDetail = { selectedTaskId = it },
+                onQuickAddGroupTask = { quickAddMode = WorkMode.GROUP_PBL },
+                modifier = Modifier.padding(innerPadding),
+            )
+
+            AppTab.MATERIALS -> MaterialsScreen(
+                state = state,
+                onAddInsight = { title, content, week ->
+                    viewModel.addLecturerInsight(title, content, week, courseId = null)
+                },
+                onDeleteMaterial = viewModel::deleteMaterial,
+                modifier = Modifier.padding(innerPadding),
+            )
+        }
+    }
+
+    val openQuickAddMode = quickAddMode
+    if (openQuickAddMode != null) {
+        QuickAddSheet(
+            defaultWorkMode = openQuickAddMode,
+            defaultWeek = state.weekPlan?.focusWeek ?: state.selectedWeek,
+            totalWeeks = state.semesterConfig.totalWeeks,
+            courses = state.activeCourses,
+            onPreviewParse = viewModel::previewQuickInput,
+            onDismiss = { quickAddMode = null },
+            onSaveTask = viewModel::createTask,
+        )
+    }
+}

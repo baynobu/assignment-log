@@ -1,0 +1,406 @@
+package io.github.baynobu.assignmentlog.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import io.github.baynobu.assignmentlog.core.TaskType
+import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.data.db.CourseEntity
+import io.github.baynobu.assignmentlog.data.db.TaskEntity
+import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.ui.util.DateFormatters
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TaskDetailScreen(
+    taskWithDetails: TaskWithDetails,
+    courses: List<CourseEntity>,
+    totalWeeks: Int,
+    onBack: () -> Unit,
+    onSaveTask: (TaskEntity) -> Unit,
+    onDeleteTask: (Long) -> Unit,
+    onAddChecklistItem: (Long, String) -> Unit,
+    onToggleChecklistItem: (Long, Boolean) -> Unit,
+    onDeleteChecklistItem: (Long) -> Unit,
+) {
+    val task = taskWithDetails.task
+    var title by remember(task.id) { mutableStateOf(task.title) }
+    var notes by remember(task.id) { mutableStateOf(task.notes) }
+    var courseId by remember(task.id) { mutableStateOf(task.courseId) }
+    var weekNumber by remember(task.id) { mutableIntStateOf(task.weekNumber) }
+    var assignedDate by remember(task.id) { mutableStateOf(task.assignedDate) }
+    var deadlineIso by remember(task.id) {
+        mutableStateOf(DateFormatters.epochMsToIsoDate(task.deadlineEpochMs))
+    }
+    var workMode by remember(task.id) { mutableStateOf(task.workMode) }
+    var groupName by remember(task.id) { mutableStateOf(task.groupName.orEmpty()) }
+    var taskType by remember(task.id) { mutableStateOf(task.taskType) }
+
+    var newChecklistText by remember { mutableStateOf("") }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val assignedValid = DateFormatters.isValidIsoDate(assignedDate)
+    val deadlineValid = deadlineIso.isBlank() || DateFormatters.isValidIsoDate(deadlineIso)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Detail Tugas") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Kembali",
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Hapus tugas",
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Judul tugas") },
+            )
+
+            // WorkMode toggle
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = workMode == mode,
+                        onClick = { workMode = mode },
+                        label = { Text(DateFormatters.workModeLabel(mode)) },
+                    )
+                }
+            }
+
+            if (workMode == WorkMode.GROUP_PBL) {
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { groupName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nama Proyek / Kelompok PBL") },
+                    singleLine = true,
+                )
+            }
+
+            // Week stepper
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Minggu ke-$weekNumber (dari $totalWeeks)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { if (weekNumber > 1) weekNumber -= 1 },
+                        enabled = weekNumber > 1,
+                    ) { Text("-1") }
+                    TextButton(
+                        onClick = { if (weekNumber < totalWeeks) weekNumber += 1 },
+                        enabled = weekNumber < totalWeeks,
+                    ) { Text("+1") }
+                }
+            }
+
+            // Course selector
+            if (courses.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Mata Kuliah",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = courseId == null,
+                            onClick = { courseId = null },
+                            label = { Text("Tanpa Matkul") },
+                        )
+                        courses.forEach { course ->
+                            FilterChip(
+                                selected = courseId == course.id,
+                                onClick = { courseId = course.id },
+                                label = { Text("${course.shortCode} · ${course.name}") },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Dates
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = assignedDate,
+                    onValueChange = { assignedDate = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Tgl Masuk") },
+                    isError = !assignedValid,
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = deadlineIso,
+                    onValueChange = { deadlineIso = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Deadline (ISO)") },
+                    placeholder = { Text("Kosong = Tanpa DL") },
+                    isError = !deadlineValid,
+                    singleLine = true,
+                )
+            }
+            if (deadlineIso.isNotBlank()) {
+                TextButton(onClick = { deadlineIso = "" }) {
+                    Text("Hapus Deadline (jadikan Tanpa DL)")
+                }
+            }
+
+            // TaskType selector
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Tipe Tugas",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TaskType.entries.forEach { type ->
+                        FilterChip(
+                            selected = taskType == type,
+                            onClick = { taskType = type },
+                            label = { Text(DateFormatters.taskTypeLabel(type)) },
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Catatan / detail / link pengumpulan") },
+                minLines = 3,
+                maxLines = 6,
+            )
+
+            Button(
+                onClick = {
+                    onSaveTask(
+                        task.copy(
+                            title = title.trim(),
+                            notes = notes.trim(),
+                            courseId = courseId,
+                            weekNumber = weekNumber,
+                            assignedDate = assignedDate.trim(),
+                            deadlineEpochMs = DateFormatters.isoDateToEndOfDayEpochMs(deadlineIso),
+                            workMode = workMode,
+                            groupName = groupName.trim().takeIf { it.isNotEmpty() && workMode == WorkMode.GROUP_PBL },
+                            taskType = taskType,
+                        )
+                    )
+                    onBack()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = title.isNotBlank() && assignedValid && deadlineValid,
+            ) {
+                Text("Simpan Perubahan")
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            // Checklist section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Checklist Syarat & Sub-Tugas",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = "${taskWithDetails.doneChecklistCount}/${taskWithDetails.totalChecklistCount}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    if (taskWithDetails.totalChecklistCount > 0) {
+                        val progress = taskWithDetails.doneChecklistCount.toFloat() /
+                            taskWithDetails.totalChecklistCount.toFloat()
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    taskWithDetails.sortedChecklist.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = item.isDone,
+                                onCheckedChange = { checked -> onToggleChecklistItem(item.id, checked) },
+                            )
+                            Text(
+                                text = item.text,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                ),
+                                color = if (item.isDone) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            IconButton(onClick = { onDeleteChecklistItem(item.id) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Hapus checklist",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = newChecklistText,
+                            onValueChange = { newChecklistText = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("Tambah syarat / langkah kerja...") },
+                            singleLine = true,
+                        )
+                        IconButton(
+                            onClick = {
+                                if (newChecklistText.isNotBlank()) {
+                                    onAddChecklistItem(task.id, newChecklistText)
+                                    newChecklistText = ""
+                                }
+                            },
+                            enabled = newChecklistText.isNotBlank(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = "Tambah item checklist",
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Hapus Tugas?") },
+            text = { Text("Tugas \"${task.title}\" beserta seluruh item checklist-nya akan dihapus permanen.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteTask(task.id)
+                        onBack()
+                    },
+                ) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
+}
