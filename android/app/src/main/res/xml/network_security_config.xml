@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Global cleartext traffic remains strictly disabled -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!--
+        Permit loopback-only HTTP for local Ollama via `adb reverse tcp:11434 tcp:11434`
+        or Android emulator host alias. Remote/LAN Ollama endpoints must use HTTPS (e.g. Tailscale Serve).
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

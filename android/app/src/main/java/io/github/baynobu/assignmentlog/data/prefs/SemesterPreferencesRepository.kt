@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.baynobu.assignmentlog.ai.AiProviderId
+import io.github.baynobu.assignmentlog.ai.DEFAULT_GEMINI_MODEL
+import io.github.baynobu.assignmentlog.ai.DEFAULT_OLLAMA_MODEL
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -24,6 +27,10 @@ data class SemesterConfig(
     val digestMinute: Int = 0,
     val unscheduledReminderEnabled: Boolean = true,
     val weeklyUnscheduledDay: Int = 6,
+    val aiProvider: AiProviderId = AiProviderId.NONE,
+    val geminiModel: String = DEFAULT_GEMINI_MODEL,
+    val ollamaBaseUrl: String = "",
+    val ollamaModel: String = DEFAULT_OLLAMA_MODEL,
 )
 
 class SemesterPreferencesRepository(private val context: Context) {
@@ -36,6 +43,10 @@ class SemesterPreferencesRepository(private val context: Context) {
         val DIGEST_MINUTE = intPreferencesKey("digest_minute")
         val UNSCHEDULED_ENABLED = booleanPreferencesKey("unscheduled_reminder_enabled")
         val WEEKLY_UNSCHEDULED_DAY = intPreferencesKey("weekly_unscheduled_day")
+        val AI_PROVIDER = stringPreferencesKey("ai_provider")
+        val GEMINI_MODEL = stringPreferencesKey("gemini_model")
+        val OLLAMA_BASE_URL = stringPreferencesKey("ollama_base_url")
+        val OLLAMA_MODEL = stringPreferencesKey("ollama_model")
     }
 
     val semesterConfig: Flow<SemesterConfig> = context.assignmentPrefsDataStore.data.map { prefs ->
@@ -48,6 +59,12 @@ class SemesterPreferencesRepository(private val context: Context) {
             digestMinute = (prefs[Keys.DIGEST_MINUTE] ?: 0).coerceIn(0, 59),
             unscheduledReminderEnabled = prefs[Keys.UNSCHEDULED_ENABLED] ?: true,
             weeklyUnscheduledDay = (prefs[Keys.WEEKLY_UNSCHEDULED_DAY] ?: 6).coerceIn(1, 7),
+            aiProvider = AiProviderId.fromStored(prefs[Keys.AI_PROVIDER]),
+            geminiModel = prefs[Keys.GEMINI_MODEL]?.trim()?.ifEmpty { DEFAULT_GEMINI_MODEL }
+                ?: DEFAULT_GEMINI_MODEL,
+            ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL]?.trim().orEmpty(),
+            ollamaModel = prefs[Keys.OLLAMA_MODEL]?.trim()?.ifEmpty { DEFAULT_OLLAMA_MODEL }
+                ?: DEFAULT_OLLAMA_MODEL,
         )
     }
 
@@ -76,6 +93,20 @@ class SemesterPreferencesRepository(private val context: Context) {
             prefs[Keys.DIGEST_MINUTE] = digestMinute.coerceIn(0, 59)
             prefs[Keys.UNSCHEDULED_ENABLED] = unscheduledReminderEnabled
             prefs[Keys.WEEKLY_UNSCHEDULED_DAY] = weeklyUnscheduledDay.coerceIn(1, 7)
+        }
+    }
+
+    suspend fun updateAiConfig(
+        aiProvider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.AI_PROVIDER] = aiProvider.name
+            prefs[Keys.GEMINI_MODEL] = geminiModel.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
+            prefs[Keys.OLLAMA_BASE_URL] = ollamaBaseUrl.trim()
+            prefs[Keys.OLLAMA_MODEL] = ollamaModel.trim().ifEmpty { DEFAULT_OLLAMA_MODEL }
         }
     }
 }
