@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 4 — Integrasi AI BYOK Kontekstual (**SELESAI**)
+- **Fase Aktif:** Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (**SIAP RILIS / MENUNGGU PR & SIGNING MANUAL USER**)
 - **Target Rilis MVP:** Awal Februari 2027 (sebelum semester aktif)
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR Fase 3 (`feat/phase3-notifications-materials-share`) sudah di-merge ke `develop` (`ef9b74e`). Branch kerja **`feat/phase4-ai-byok`** berisi commit atomic Fase 4 dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase4-ai-byok`
+- **Status Git:** PR Fase 4 (`feat/phase4-ai-byok`) sudah di-merge ke `develop` (`eba2148`). Branch kerja **`ci/phase5-hardening-release`** berisi commit atomic Fase 5 dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`, lalu PR rilis `develop` → `main` + tag `v0.1.0`).
+- **Branch Aktif:** `ci/phase5-hardening-release`
 
 ---
 
@@ -75,6 +75,14 @@
   - **Hasil Verifikasi:**
     - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets` **38/38 passed**.
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug --no-daemon` **BUILD SUCCESSFUL** (0 lint errors, 0 Kotlin compiler warnings, **22/22 unit tests passed**, `app-debug.apk` = **28.74 MB** debug unminified).
+- **Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` selesai & terverifikasi:**
+  - **Audit Keamanan Penuh:** Zero API key / secret di seluruh git history & working tree, zero tracked `.jks`/`.keystore`/`.apk`/`.env`/`key.properties`, zero `android.util.Log`/`println` di `android/app/src/main`, `allowBackup="false"`, `usesCleartextTraffic="false"`, `network_security_config.xml` loopback-only, `backup_rules.xml` & `data_extraction_rules.xml` menutup semua domain, seluruh 7 modul logika Rust `#![forbid(unsafe_code)]`, dan `lib.rs` `#![deny(clippy::unwrap_used, clippy::expect_used)]`.
+  - **CI GitHub Actions (`.github/workflows/ci.yml`):** 3 job (`rust-core`: `Cargo.lock` check, `fmt`, `clippy -D warnings`, `test --locked`, `cargo audit` via `taiki-e/install-action@cargo-audit`; `android-check`: JDK 21 + Gradle 9.3.1 `lintDebug testDebugUnitTest`; `security-hygiene`: guard file sensitif, manifest hardening, dan `#![forbid(unsafe_code)]`).
+  - **R8 Release Hardening & Signing Config (`android/app/proguard-rules.pro`, `android/app/build.gradle.kts`):** Menambahkan `-dontwarn com.gemalto.jp2.JP2Decoder` untuk kelas opsional `pdfbox-android` yang terdeteksi R8, memperkuat keep rules `io.github.baynobu.assignmentlog.core.**` (JNI + `@Serializable` DTO/enums), mengaktifkan `buildConfig = true`, serta menambahkan dukungan `signingConfig` release opsional via `android/key.properties` (gitignored) atau env vars `ASSIGNMENT_LOG_KEYSTORE_*` agar keystore pribadi tetap di luar repo.
+  - **UI Polish & Dokumentasi Open Source (`SettingsScreen.kt`, `README.md`, `rust/assignment-core/Cargo.toml`):** Menambahkan kartu **Tentang & Open Source** di `SettingsScreen` (`BuildConfig.VERSION_NAME`, status Rust JNI, lisensi MIT, tombol buka repositori GitHub) dan melengkapi `README.md` untuk `v0.1.0` (fitur, profil ukuran APK, setup BYOK Gemini/Ollama, keamanan, build, release signing, dan slot screenshot/GIF HP asli).
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets --locked` **38/38 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.03 MB** — turun ~68,6% dengan R8 minify + resource shrink + 3 ABI Rust release `.so`).
 
 ---
 
@@ -89,6 +97,7 @@
 8. **Toolchain Android 2026 di Windows 10 8 GB RAM (Fase 2):** Android Studio JBR (`OpenJDK 25.0.2`) + Gradle `9.3.1` + AGP `8.13.1` + Kotlin `2.3.0` + KSP `2.3.16` + Room `2.7.2` terverifikasi stabil dengan `org.gradle.daemon=false` dan `--no-daemon`. `RustCoreBridge` memakai `@JvmStatic external fun` agar JNI signature cocok `JClass<'_>`, dengan `JvmCoreFallback` saat unit test JVM host (di mana `.so` Android tidak dimuat).
 9. **Keamanan & Dependensi Fase 3:** `WebModuleFetcher` memblokir `http://` secara eksplisit sesuai `usesCleartextTraffic="false"` (mengarahkan ke HTTPS atau paste manual) dengan batas baca respons 2 MB; `PdfStorageAndExtractor` memakai `com.tom-roush:pdfbox-android:2.0.27.0` untuk ekstraksi teks PDF lokal (tetap menyimpan PDF offline dan menyediakan tombol *Buka PDF* via `FileProvider` bila PDF berupa hasil scan/gambar).
 10. **Keamanan Keystore & Ollama Fase 4:** Penyimpanan `gemini_api_key` memakai **AndroidKeyStore AES-256-GCM** native (`minSdk 26`, tanpa dependensi `androidx.security:security-crypto` yang deprecated dan tanpa bloat Tink). Header `x-goog-api-key` digunakan alih-alih query string URL. Untuk Ollama lokal, `network_security_config.xml` mempertahankan `<base-config cleartextTrafficPermitted="false">` secara global dan hanya mengizinkan loopback (`localhost`/`127.0.0.1`/`10.0.2.2`, mis. lewat `adb reverse tcp:11434 tcp:11434`); host jarak jauh/LAN wajib HTTPS (mis. Tailscale Serve).
+11. **R8 Release & Signing Luar Repo (Fase 5):** `pdfbox-android` mereferensikan decoder JPEG2000 opsional (`com.gemalto.jp2.JP2Decoder`) yang tidak dipakai untuk ekstraksi teks; `-dontwarn com.gemalto.jp2.JP2Decoder` ditambahkan ke `proguard-rules.pro` bersama keep rules penuh paket `core.**` agar aman dari warning metadata Kotlin 2.3.0 di R8 AGP 8.13.1. Signing rilis dikendalikan secara opsional melalui `android/key.properties` (gitignored) atau env vars `ASSIGNMENT_LOG_KEYSTORE_*` — keystore selalu disimpan di luar repo.
 
 ---
 
@@ -101,14 +110,12 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `feat/phase4-ai-byok` → `develop` di GitHub dan merge. *(Opsional)* Uji end-to-end di HP Android fisik dengan API key Gemini Free Tier pribadi (atau Ollama via Tailscale HTTPS / `adb reverse`) dan pastikan mode Offline Penuh tetap mulus tanpa API key.
-2. Setelah `develop` ter-update, masuk ke **Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (`docs/04-roadmap.md`)**:
-   - `git checkout develop` lalu `git pull origin develop`
-   - Buat branch `ci/phase5-hardening-release` (atau `chore/phase5-release-prep`) dari `develop`.
-   - Lakukan audit keamanan penuh: pastikan nol API key di git history, `allowBackup="false"`, `usesCleartextTraffic="false"`, jalankan `cargo audit` (dan periksa apakah perlu install `cargo-audit`).
-   - Tambahkan CI GitHub Actions (`.github/workflows/ci.yml`) untuk Rust (`fmt`/`clippy`/`test`/`audit`) + Android (`lintDebug`/`testDebugUnitTest`).
-   - Verifikasi build release R8 (`assembleRelease`), catat ukuran APK release (bandingkan dengan debug 28.74 MB), dan siapkan dokumentasi signing APK dengan keystore pribadi di luar repo.
-   - Lengkapi `README.md` (instruksi build, BYOK setup, keamanan Ollama/Gemini, dan ruang screenshot asli HP), perbarui `HANDOFF.md`, commit atomic + push, lalu konfirmasi PR manual ke `develop` dan rilis `v0.1.0` ke `main`.
+1. *(Manual oleh user)* Buka PR `ci/phase5-hardening-release` → `develop` di GitHub, pastikan seluruh 3 job CI GitHub Actions (`rust-core`, `android-check`, `security-hygiene`) hijau, lalu merge ke `develop`.
+2. *(Manual oleh user — Rilis `v0.1.0`)*:
+   - Buat keystore rilis pribadi di luar repo (`%USERPROFILE%\.android-keys\assignment-log-release.jks`), sign `app-release-unsigned.apk` (atau buat `android/key.properties` lalu build `assembleRelease`), dan pasang APK signed di HP Android fisik.
+   - Uji alur harian di HP fisik (Share WA teks/URL/PDF, Copy Markdown, notifikasi pasca-restart, BYOK Gemini/Ollama & mode offline), lalu *(opsional)* tambahkan screenshot asli HP / GIF ke `docs/assets/` di branch `docs/release-screenshots`.
+   - Buka PR `develop` → `main`, pastikan CI hijau, merge, dan publish GitHub Release **`v0.1.0`** dengan APK release yang sudah di-sign.
+3. Setelah kuliah Semester baru dimulai (awal Februari 2027), masuk ke **Fase 6 — Buffer & Field Test**: catat bug/friksi kecil selama pemakaian minggu pertama di `HANDOFF.md` / GitHub Issues dan mulai rencanakan backlog `v0.2` (export Markdown Obsidian, backup/restore terenkripsi lokal, OCR slide foto, widget).
 
 ---
 
@@ -120,3 +127,4 @@
 | 2026-12-22 | Fase 2 (`feat/phase2-android-mvp-core`): Rust `ffi.rs` + 3-ABI `cargo ndk` `.so`, Android Gradle 9.3.1/Compose/Room/DataStore scaffold, `RustCoreBridge.kt`, 6-entitas Room DB + seed milestone, layar inti MVP offline (`Log`, `Minggu`, `Kelompok`, `Materi`, `QuickAdd`, `Detail`, `Settings`) | Rust: `fmt`/`clippy` OK, 25/25 tests passed; Android: `lintDebug`, `testDebugUnitTest`, `assembleDebug` (`18.34 MB` APK) BUILD SUCCESSFUL |
 | 2026-12-22 | Fase 3 (`feat/phase3-notifications-materials-share`): Rust `html_to_md.rs` + JNI + 3-ABI `.so`, notifikasi offline (`AlarmScheduler`/`ReminderReceiver`/`BootReceiver` + Settings), `WebModuleFetcher` (`OkHttp`) + `PdfStorageAndExtractor` (`pdfbox-android` + `FileProvider`), upgrade Tab `Materi` + `MaterialViewerScreen` + `MarkdownContentView` + `Copy Markdown` + task-material linking, serta `ShareCaptureActivity` (WA & browser) | Rust: `fmt`/`clippy` OK, 31/31 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 16/16 passed, `assembleDebug` (`28.05 MB` APK) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 4 (`feat/phase4-ai-byok`): Rust `ai_schema.rs` (`buildAiPrompt` & `validateAiResponse`) + JNI + 3-ABI `.so`, `SecureKeyStore` (AndroidKeyStore AES-256-GCM), `GeminiProvider` & `OllamaProvider` (`network_security_config.xml` loopback-only), `AiAssistantService`, kartu AI Provider (BYOK) + Tes Koneksi di `SettingsScreen`, serta Modal Preview Draft (`AiDraftDialogs`) untuk 3 aksi AI di `MaterialViewerScreen` & `TaskDetailScreen` | Rust: `fmt`/`clippy` OK, 38/38 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 22/22 passed, `assembleDebug` (`28.74 MB` APK) BUILD SUCCESSFUL |
+| 2026-12-23 | Fase 5 (`ci/phase5-hardening-release`): audit keamanan penuh, GitHub Actions CI (`.github/workflows/ci.yml`: Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest` + `security-hygiene`), hardening R8 `proguard-rules.pro` (`pdfbox-android` + `core.**`) & dukungan signing opsional `key.properties`/env di `build.gradle.kts`, kartu **Tentang & Open Source** di `SettingsScreen`, serta finalisasi `README.md` `v0.1.0`, `docs/04-roadmap.md`, dan `HANDOFF.md` | Rust: `fmt`/`clippy` OK, 38/38 tests passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.03 MB`** APK — hemat 68,6%) BUILD SUCCESSFUL |

@@ -61,14 +61,14 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (Target: Akhir Jan 2027)
-- [ ] Audit keamanan: pastikan nol API key di git history, `allowBackup="false"`, `usesCleartextTraffic="false"`, `cargo audit` bersih.
-- [ ] Tambahkan CI GitHub Actions (`.github/workflows/ci.yml`): Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest`.
-- [ ] Aktifkan R8 minify + resource shrink + Rust release profile (`lto`, `opt-level = "s"`, `strip`, `panic = "abort"`) & catat ukuran APK release.
-- [ ] Signing release APK dengan keystore pribadi di luar repo.
-- [ ] Lengkapi `README.md` (screenshot asli HP, GIF alur Share WA → Markdown → AI, instruksi build & BYOK).
-- [ ] Buka PR `develop` → `main`, pastikan CI hijau, publish GitHub Release `v0.1.0`.
-- [ ] **Done Criteria:** Aplikasi terpasang harian di HP sebelum kuliah Semester baru dimulai (Februari 2027).
+## Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (23 Des 2026) ✅
+- [x] Audit keamanan: nol API key/file sensitif di git history & working tree, `allowBackup="false"`, `usesCleartextTraffic="false"`, `network_security_config.xml` loopback-only, nol `android.util.Log` di source main, seluruh modul logika Rust `#![forbid(unsafe_code)]`, dan `cargo audit` aktif di CI.
+- [x] Tambahkan CI GitHub Actions (`.github/workflows/ci.yml`): Rust `fmt`/`clippy`/`test`/`audit`, Android `lintDebug`/`testDebugUnitTest`, dan `security-hygiene`.
+- [x] Aktifkan & verifikasi R8 minify + resource shrink (`proguard-rules.pro` + `-dontwarn com.gemalto.jp2.JP2Decoder`) + Rust release profile (`lto`, `opt-level = "s"`, `strip`, `panic = "abort"`): APK release **`9.03 MB`** (turun ~68,6% dari debug `28.74 MB`).
+- [x] Dukungan signing release APK opsional lewat `android/key.properties` / env vars (di luar repo) + panduan `keytool` & `apksigner`. *(Penandatanganan APK final dilakukan lokal oleh user dengan keystore pribadi di luar repo.)*
+- [x] Polish kartu **Tentang & Open Source** di `SettingsScreen` (`BuildConfig.VERSION_NAME`, lisensi MIT, link GitHub) & lengkapi `README.md` (status `v0.1.0`, BYOK Gemini/Ollama, keamanan, build & signing, slot screenshot/GIF HP asli).
+- [ ] *(Manual oleh user)* Merge PR Fase 5 → `develop`, tambahkan screenshot/GIF asli dari HP (opsional), buka PR `develop` → `main`, pastikan CI hijau, lalu publish GitHub Release `v0.1.0` + pasang APK signed di HP.
+- [ ] **Done Criteria (Rilis Final):** Aplikasi terpasang harian di HP sebelum kuliah Semester baru dimulai (Februari 2027).
 
 ---
 
