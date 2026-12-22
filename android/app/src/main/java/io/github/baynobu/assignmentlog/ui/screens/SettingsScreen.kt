@@ -31,13 +31,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -62,9 +66,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.baynobu.assignmentlog.ai.AiProviderId
+import io.github.baynobu.assignmentlog.ai.RECOMMENDED_GEMINI_MODELS
 import io.github.baynobu.assignmentlog.core.MilestoneKind
 import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
+import io.github.baynobu.assignmentlog.ui.AiConnectionTestState
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.theme.PresetCourseColors
 import io.github.baynobu.assignmentlog.ui.theme.parseCourseColor
@@ -74,6 +83,7 @@ import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 @Composable
 fun SettingsScreen(
     state: AppUiState,
+    aiTestState: AiConnectionTestState,
     onBack: () -> Unit,
     onSaveSemester: (label: String, startIso: String, totalWeeks: Int) -> Unit,
     onSaveNotificationSettings: (
@@ -84,6 +94,21 @@ fun SettingsScreen(
         weeklyDay: Int,
     ) -> Unit,
     onRescheduleReminders: () -> Unit,
+    onSaveAiConfig: (
+        provider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) -> Unit,
+    onSaveGeminiApiKey: (String) -> Boolean,
+    onClearGeminiApiKey: () -> Unit,
+    onTestAiConnection: (
+        provider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) -> Unit,
+    onClearAiTestState: () -> Unit,
     onSaveCourse: (id: Long, name: String, shortCode: String, colorHex: String) -> Unit,
     onToggleCourseArchived: (Long, Boolean) -> Unit,
     onSaveMilestone: (weekNumber: Int, label: String, kind: MilestoneKind) -> Unit,
@@ -132,6 +157,22 @@ fun SettingsScreen(
     val parsedDigestMinute = digestMinuteText.toIntOrNull()
     val digestTimeValid = parsedDigestHour != null && parsedDigestHour in 0..23 &&
         parsedDigestMinute != null && parsedDigestMinute in 0..59
+
+    var selectedAiProvider by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.aiProvider)
+    }
+    var geminiModelText by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.geminiModel)
+    }
+    var geminiApiKeyInput by remember { mutableStateOf("") }
+    var showGeminiKeyPlain by remember { mutableStateOf(false) }
+    var keyActionMessage by remember { mutableStateOf<String?>(null) }
+    var ollamaBaseUrlText by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.ollamaBaseUrl)
+    }
+    var ollamaModelText by remember(state.semesterConfig) {
+        mutableStateOf(state.semesterConfig.ollamaModel)
+    }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var showAddMilestoneDialog by remember { mutableStateOf(false) }
@@ -542,6 +583,318 @@ fun SettingsScreen(
                 }
             }
 
+            // AI Provider (BYOK) section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "AI Provider (BYOK)",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val providerOptions = listOf(
+                            AiProviderId.NONE to "Nonaktif (Offline)",
+                            AiProviderId.GEMINI to "Gemini API (Free Tier)",
+                            AiProviderId.OLLAMA to "Ollama Lokal",
+                        )
+                        providerOptions.forEach { (id, label) ->
+                            FilterChip(
+                                selected = selectedAiProvider == id,
+                                onClick = {
+                                    selectedAiProvider = id
+                                    onClearAiTestState()
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    when (selectedAiProvider) {
+                        AiProviderId.NONE -> {
+                            Text(
+                                text = "Mode Offline Penuh aktif. Tidak ada API key atau permintaan jaringan AI yang dikirim; seluruh pencatatan tugas, minggu 1–17, materi, dan alarm tetap berjalan 100% lokal.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = {
+                                    onSaveAiConfig(
+                                        AiProviderId.NONE,
+                                        geminiModelText,
+                                        ollamaBaseUrlText,
+                                        ollamaModelText,
+                                    )
+                                },
+                            ) {
+                                Text("Simpan Mode Offline")
+                            }
+                        }
+
+                        AiProviderId.GEMINI -> {
+                            Text(
+                                text = state.geminiApiKeyMasked?.let {
+                                    "API key tersimpan terenkripsi di Android Keystore: $it"
+                                } ?: "Belum ada API key Gemini tersimpan.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.geminiApiKeyMasked != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+
+                            OutlinedTextField(
+                                value = geminiApiKeyInput,
+                                onValueChange = {
+                                    geminiApiKeyInput = it
+                                    keyActionMessage = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Gemini API Key (Google AI Studio)") },
+                                placeholder = { Text("Tempel API key AIza...") },
+                                singleLine = true,
+                                visualTransformation = if (showGeminiKeyPlain) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { showGeminiKeyPlain = !showGeminiKeyPlain }) {
+                                        Icon(
+                                            imageVector = if (showGeminiKeyPlain) {
+                                                Icons.Outlined.VisibilityOff
+                                            } else {
+                                                Icons.Outlined.Visibility
+                                            },
+                                            contentDescription = if (showGeminiKeyPlain) "Sembunyikan key" else "Tampilkan key",
+                                        )
+                                    }
+                                },
+                            )
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val ok = onSaveGeminiApiKey(geminiApiKeyInput)
+                                        keyActionMessage = if (ok) {
+                                            geminiApiKeyInput = ""
+                                            "API key berhasil dienkripsi & disimpan ke Android Keystore."
+                                        } else {
+                                            "Gagal menyimpan API key ke Android Keystore."
+                                        }
+                                    },
+                                    enabled = geminiApiKeyInput.isNotBlank(),
+                                ) {
+                                    Text("Simpan API Key")
+                                }
+                                if (state.geminiApiKeyMasked != null) {
+                                    TextButton(
+                                        onClick = {
+                                            onClearGeminiApiKey()
+                                            geminiApiKeyInput = ""
+                                            keyActionMessage = "API key dihapus dari perangkat."
+                                        },
+                                    ) {
+                                        Text("Hapus Key", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+
+                            keyActionMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            Text(
+                                text = "Model Flash / Flash-Lite Disarankan:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                RECOMMENDED_GEMINI_MODELS.forEach { preset ->
+                                    FilterChip(
+                                        selected = geminiModelText.equals(preset, ignoreCase = true),
+                                        onClick = { geminiModelText = preset },
+                                        label = { Text(preset) },
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = geminiModelText,
+                                onValueChange = { geminiModelText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Nama Model Gemini") },
+                                singleLine = true,
+                            )
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (geminiApiKeyInput.isNotBlank()) {
+                                            onSaveGeminiApiKey(geminiApiKeyInput)
+                                            geminiApiKeyInput = ""
+                                        }
+                                        onSaveAiConfig(
+                                            AiProviderId.GEMINI,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                    },
+                                ) {
+                                    Text("Simpan Konfigurasi AI")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (geminiApiKeyInput.isNotBlank()) {
+                                            onSaveGeminiApiKey(geminiApiKeyInput)
+                                            geminiApiKeyInput = ""
+                                        }
+                                        onSaveAiConfig(
+                                            AiProviderId.GEMINI,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                        onTestAiConnection(
+                                            AiProviderId.GEMINI,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                    },
+                                    enabled = aiTestState !is AiConnectionTestState.Testing,
+                                ) {
+                                    if (aiTestState is AiConnectionTestState.Testing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(" Menguji...")
+                                    } else {
+                                        Text("Tes Koneksi")
+                                    }
+                                }
+                            }
+
+                            AiConnectionStatusBanner(aiTestState)
+
+                            Text(
+                                text = "Catatan Privasi: API key hanya disimpan terenkripsi di Android Keystore perangkat ini dan hanya dikirim ke endpoint resmi Gemini. Kuota Free Tier Google AI Studio terpisah dari Google AI Pro dan dapat digunakan penyedia untuk evaluasi layanan—hindari mengirim data pribadi sensitif.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        AiProviderId.OLLAMA -> {
+                            OutlinedTextField(
+                                value = ollamaBaseUrlText,
+                                onValueChange = { ollamaBaseUrlText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Base URL Ollama") },
+                                placeholder = { Text("https://ollama.tailnet.ts.net atau http://127.0.0.1:11434") },
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = ollamaModelText,
+                                onValueChange = { ollamaModelText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Nama Model Ollama") },
+                                placeholder = { Text("gemma3:1b") },
+                                singleLine = true,
+                            )
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        onSaveAiConfig(
+                                            AiProviderId.OLLAMA,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                    },
+                                ) {
+                                    Text("Simpan Konfigurasi AI")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onSaveAiConfig(
+                                            AiProviderId.OLLAMA,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                        onTestAiConnection(
+                                            AiProviderId.OLLAMA,
+                                            geminiModelText,
+                                            ollamaBaseUrlText,
+                                            ollamaModelText,
+                                        )
+                                    },
+                                    enabled = aiTestState !is AiConnectionTestState.Testing,
+                                ) {
+                                    if (aiTestState is AiConnectionTestState.Testing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(" Menguji...")
+                                    } else {
+                                        Text("Tes Koneksi")
+                                    }
+                                }
+                            }
+
+                            AiConnectionStatusBanner(aiTestState)
+
+                            Text(
+                                text = "Keamanan Jaringan: HTTP cleartext global tetap nonaktif. Gunakan HTTPS (mis. Tailscale Serve / reverse proxy) atau hubungkan laptop via USB `adb reverse tcp:11434 tcp:11434` lalu pakai `http://127.0.0.1:11434`. Konteks otomatis dipotong ke ~8.000 karakter agar aman bagi model 1B–3B.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             HorizontalDivider()
 
             // Diagnostics / About footer
@@ -574,6 +927,27 @@ fun SettingsScreen(
                 showAddMilestoneDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun AiConnectionStatusBanner(status: AiConnectionTestState) {
+    when (status) {
+        AiConnectionTestState.Idle, AiConnectionTestState.Testing -> Unit
+        is AiConnectionTestState.Success -> {
+            Text(
+                text = "✓ ${status.message}",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        is AiConnectionTestState.Error -> {
+            Text(
+                text = "✗ ${status.message}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -72,6 +73,7 @@ fun MaterialViewerScreen(
     onDeleteMaterial: (Long) -> Unit,
     onLinkTask: (taskId: Long, materialId: Long) -> Unit,
     onUnlinkTask: (taskId: Long, materialId: Long) -> Unit,
+    onExtractTaskWithAi: (MaterialEntity) -> Unit,
 ) {
     val context = LocalContext.current
     var showRawMarkdown by remember { mutableStateOf(false) }
@@ -198,6 +200,15 @@ fun MaterialViewerScreen(
                         )
                         Text(" Buka PDF")
                     }
+                }
+
+                OutlinedButton(onClick = { onExtractTaskWithAi(material) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(" Ekstrak Tugas (AI)")
                 }
 
                 OutlinedButton(onClick = { showLinkDialog = true }) {

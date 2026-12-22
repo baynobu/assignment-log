@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Link
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -51,12 +53,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import io.github.baynobu.assignmentlog.ai.AiProviderId
+import io.github.baynobu.assignmentlog.core.ChecklistSource
 import io.github.baynobu.assignmentlog.core.TaskType
 import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.ui.components.NeutralTag
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
@@ -67,6 +72,7 @@ fun TaskDetailScreen(
     courses: List<CourseEntity>,
     allMaterials: List<MaterialEntity>,
     totalWeeks: Int,
+    activeAiProvider: AiProviderId,
     onBack: () -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
     onDeleteTask: (Long) -> Unit,
@@ -76,6 +82,9 @@ fun TaskDetailScreen(
     onOpenMaterial: (Long) -> Unit,
     onLinkMaterial: (taskId: Long, materialId: Long) -> Unit,
     onUnlinkMaterial: (taskId: Long, materialId: Long) -> Unit,
+    onAiBreakdownSteps: (TaskWithDetails) -> Unit,
+    onAiExtractCriteria: (TaskWithDetails) -> Unit,
+    onAiStartGuide: (TaskWithDetails) -> Unit,
 ) {
     val context = LocalContext.current
     val task = taskWithDetails.task
@@ -338,18 +347,30 @@ fun TaskDetailScreen(
                                 checked = item.isDone,
                                 onCheckedChange = { checked -> onToggleChecklistItem(item.id, checked) },
                             )
-                            Text(
-                                text = item.text,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                ),
-                                color = if (item.isDone) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.text,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                    ),
+                                    color = if (item.isDone) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                                if (item.source != ChecklistSource.MANUAL) {
+                                    Text(
+                                        text = when (item.source) {
+                                            ChecklistSource.AI_CRITERIA -> "Syarat AI"
+                                            ChecklistSource.AI_STEP -> "Langkah AI"
+                                            ChecklistSource.MANUAL -> ""
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             IconButton(onClick = { onDeleteChecklistItem(item.id) }) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
@@ -469,6 +490,84 @@ fun TaskDetailScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Contextual AI Assistant Panel (3 action buttons, always previewed before saving)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Asisten AI Kontekstual",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                        NeutralTag(
+                            text = when (activeAiProvider) {
+                                AiProviderId.NONE -> "Offline"
+                                AiProviderId.GEMINI -> "Gemini BYOK"
+                                AiProviderId.OLLAMA -> "Ollama"
+                            },
+                        )
+                    }
+
+                    Text(
+                        text = "Semua hasil AI ditampilkan di Modal Preview Draft untuk kamu pilih & setujui sebelum disimpan.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    val hasContextForCriteria = task.notes.isNotBlank() ||
+                        taskWithDetails.materials.any { it.markdownContent.isNotBlank() }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = { onAiBreakdownSteps(taskWithDetails) }) {
+                            Text("Pecah Jadi Langkah")
+                        }
+                        OutlinedButton(
+                            onClick = { onAiExtractCriteria(taskWithDetails) },
+                            enabled = hasContextForCriteria,
+                        ) {
+                            Text("Ekstrak Syarat")
+                        }
+                        OutlinedButton(onClick = { onAiStartGuide(taskWithDetails) }) {
+                            Text("Mulai dari Mana?")
+                        }
+                    }
+
+                    if (!hasContextForCriteria) {
+                        Text(
+                            text = "Tip: isi catatan atau lampirkan materi untuk mengaktifkan tombol Ekstrak Syarat.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package io.github.baynobu.assignmentlog.data.repo
 
+import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.core.ChecklistSource
 import io.github.baynobu.assignmentlog.core.MaterialKind
 import io.github.baynobu.assignmentlog.core.MilestoneKind
@@ -66,6 +67,20 @@ class AssignmentRepository(
 
     suspend fun rescheduleReminders() {
         onRemindersInvalidated()
+    }
+
+    suspend fun updateAiConfig(
+        aiProvider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) {
+        prefs.updateAiConfig(
+            aiProvider = aiProvider,
+            geminiModel = geminiModel,
+            ollamaBaseUrl = ollamaBaseUrl,
+            ollamaModel = ollamaModel,
+        )
     }
 
     suspend fun saveCourse(
@@ -196,6 +211,62 @@ class AssignmentRepository(
                 orderIndex = nextIndex,
             )
         )
+    }
+
+    suspend fun addChecklistItems(
+        taskId: Long,
+        items: List<String>,
+        source: ChecklistSource,
+    ) {
+        var nextIndex = db.checklistDao().nextOrderIndex(taskId)
+        items.forEach { raw ->
+            val clean = raw.trim()
+            if (clean.isNotEmpty()) {
+                db.checklistDao().insertItem(
+                    TaskChecklistItemEntity(
+                        taskId = taskId,
+                        text = clean,
+                        source = source,
+                        isDone = false,
+                        orderIndex = nextIndex,
+                    )
+                )
+                nextIndex += 1
+            }
+        }
+    }
+
+    suspend fun createTaskFromAiDraft(
+        title: String,
+        notes: String,
+        courseId: Long?,
+        weekNumber: Int,
+        assignedDate: String,
+        deadlineEpochMs: Long?,
+        workMode: WorkMode,
+        groupName: String?,
+        taskType: TaskType,
+        criteria: List<String>,
+        sourceMaterialId: Long?,
+    ): Long {
+        val taskId = createTask(
+            title = title,
+            notes = notes,
+            courseId = courseId,
+            weekNumber = weekNumber,
+            assignedDate = assignedDate,
+            deadlineEpochMs = deadlineEpochMs,
+            workMode = workMode,
+            groupName = groupName,
+            taskType = taskType,
+        )
+        if (sourceMaterialId != null) {
+            db.materialDao().linkTaskMaterial(TaskMaterialCrossRef(taskId, sourceMaterialId))
+        }
+        if (criteria.isNotEmpty()) {
+            addChecklistItems(taskId, criteria, ChecklistSource.AI_CRITERIA)
+        }
+        return taskId
     }
 
     suspend fun toggleChecklistItem(itemId: Long, isDone: Boolean) {

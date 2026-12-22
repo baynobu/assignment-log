@@ -3,6 +3,15 @@ package io.github.baynobu.assignmentlog.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.baynobu.assignmentlog.ai.AiAssistantService
+import io.github.baynobu.assignmentlog.ai.AiProviderException
+import io.github.baynobu.assignmentlog.ai.AiProviderId
+import io.github.baynobu.assignmentlog.core.AiAction
+import io.github.baynobu.assignmentlog.core.AiBreakdownDraftDto
+import io.github.baynobu.assignmentlog.core.AiStartGuideDraftDto
+import io.github.baynobu.assignmentlog.core.AiTaskContextDto
+import io.github.baynobu.assignmentlog.core.AiTaskDraftDto
+import io.github.baynobu.assignmentlog.core.BuildAiPromptRequestDto
 import io.github.baynobu.assignmentlog.core.ChecklistSource
 import io.github.baynobu.assignmentlog.core.KnownCourseDto
 import io.github.baynobu.assignmentlog.core.MaterialKind
@@ -24,6 +33,7 @@ import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.MilestoneEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.data.prefs.SecureKeyStore
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
@@ -31,6 +41,7 @@ import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,6 +60,56 @@ enum class LogFilter {
     GROUP_PBL,
 }
 
+sealed interface AiConnectionTestState {
+    data object Idle : AiConnectionTestState
+    data object Testing : AiConnectionTestState
+    data class Success(val message: String) : AiConnectionTestState
+    data class Error(val message: String) : AiConnectionTestState
+}
+
+sealed interface AiPreviewDraft {
+    val truncated: Boolean
+    val providerLabel: String
+
+    data class ExtractTaskFromMaterial(
+        val materialId: Long,
+        val defaultCourseId: Long?,
+        val defaultWeekNumber: Int,
+        val draft: AiTaskDraftDto,
+        override val truncated: Boolean,
+        override val providerLabel: String,
+    ) : AiPreviewDraft
+
+    data class ExtractCriteriaForTask(
+        val taskId: Long,
+        val draft: AiTaskDraftDto,
+        override val truncated: Boolean,
+        override val providerLabel: String,
+    ) : AiPreviewDraft
+
+    data class BreakdownStepsForTask(
+        val taskId: Long,
+        val draft: AiBreakdownDraftDto,
+        override val truncated: Boolean,
+        override val providerLabel: String,
+    ) : AiPreviewDraft
+
+    data class StartGuideForTask(
+        val taskId: Long,
+        val draft: AiStartGuideDraftDto,
+        override val truncated: Boolean,
+        override val providerLabel: String,
+    ) : AiPreviewDraft
+}
+
+data class AiActionUiState(
+    val isLoading: Boolean = false,
+    val loadingLabel: String = "",
+    val errorMessage: String? = null,
+    val errorIsConfigIssue: Boolean = false,
+    val pendingPreview: AiPreviewDraft? = null,
+)
+
 data class AppUiState(
     val semesterConfig: SemesterConfig = SemesterConfig(),
     val todayIso: String = DateFormatters.todayIso(),
@@ -63,6 +124,7 @@ data class AppUiState(
     val selectedFilter: LogFilter = LogFilter.ALL,
     val selectedWeek: Int = 1,
     val isNativeRustReady: Boolean = RustCoreBridge.isNativeReady(),
+    val geminiApiKeyMasked: String? = null,
 )
 
 private data class DataSnapshot(
@@ -75,10 +137,19 @@ private data class DataSnapshot(
 
 class MainViewModel(
     private val repository: AssignmentRepository,
+    private val secureKeyStore: SecureKeyStore,
+    private val aiService: AiAssistantService,
 ) : ViewModel() {
 
     private val selectedFilter = MutableStateFlow(LogFilter.ALL)
     private val userSelectedWeek = MutableStateFlow<Int?>(null)
+    private val geminiKeyMasked = MutableStateFlow(secureKeyStore.maskedGeminiApiKey())
+
+    private val _aiTestState = MutableStateFlow<AiConnectionTestState>(AiConnectionTestState.Idle)
+    val aiTestState: StateFlow<AiConnectionTestState> = _aiTestState.asStateFlow()
+
+    private val _aiActionState = MutableStateFlow(AiActionUiState())
+    val aiActionState: StateFlow<AiActionUiState> = _aiActionState.asStateFlow()
 
     private val dataSnapshot = combine(
         repository.semesterConfig,
@@ -100,7 +171,8 @@ class MainViewModel(
         dataSnapshot,
         selectedFilter,
         userSelectedWeek,
-    ) { data, filter, chosenWeek ->
+        geminiKeyMasked,
+    ) { data, filter, chosenWeek, maskedKey ->
         val todayIso = DateFormatters.todayIso()
         val weekPlan = RustCoreBridge.computeWeekPlan(
             WeekPlanRequestDto(
@@ -159,11 +231,12 @@ class MainViewModel(
             selectedFilter = filter,
             selectedWeek = effectiveWeek,
             isNativeRustReady = RustCoreBridge.isNativeReady(),
+            geminiApiKeyMasked = maskedKey,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AppUiState(),
+        initialValue = AppUiState(geminiApiKeyMasked = secureKeyStore.maskedGeminiApiKey()),
     )
 
     init {
@@ -290,6 +363,369 @@ class MainViewModel(
         }
     }
 
+    fun updateAiConfig(
+        aiProvider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) {
+        viewModelScope.launch {
+            repository.updateAiConfig(
+                aiProvider = aiProvider,
+                geminiModel = geminiModel,
+                ollamaBaseUrl = ollamaBaseUrl,
+                ollamaModel = ollamaModel,
+            )
+        }
+    }
+
+    fun saveGeminiApiKey(rawKey: String): Boolean {
+        val result = secureKeyStore.saveGeminiApiKey(rawKey)
+        geminiKeyMasked.value = secureKeyStore.maskedGeminiApiKey()
+        return result.isSuccess
+    }
+
+    fun clearGeminiApiKey() {
+        secureKeyStore.clearGeminiApiKey()
+        geminiKeyMasked.value = null
+        _aiTestState.value = AiConnectionTestState.Idle
+    }
+
+    fun testAiConnection(
+        aiProvider: AiProviderId,
+        geminiModel: String,
+        ollamaBaseUrl: String,
+        ollamaModel: String,
+    ) {
+        viewModelScope.launch {
+            _aiTestState.value = AiConnectionTestState.Testing
+            val candidateConfig = uiState.value.semesterConfig.copy(
+                aiProvider = aiProvider,
+                geminiModel = geminiModel,
+                ollamaBaseUrl = ollamaBaseUrl,
+                ollamaModel = ollamaModel,
+            )
+            val result = aiService.testConnection(candidateConfig)
+            _aiTestState.value = result.fold(
+                onSuccess = { AiConnectionTestState.Success(it) },
+                onFailure = { err ->
+                    val msg = (err as? AiProviderException)?.userMessage
+                        ?: err.message
+                        ?: "Tes koneksi AI gagal."
+                    AiConnectionTestState.Error(msg)
+                },
+            )
+        }
+    }
+
+    fun clearAiTestState() {
+        _aiTestState.value = AiConnectionTestState.Idle
+    }
+
+    fun dismissAiDialog() {
+        _aiActionState.value = AiActionUiState()
+    }
+
+    fun requestExtractTaskFromMaterial(material: MaterialEntity) {
+        if (material.markdownContent.isBlank()) {
+            _aiActionState.value = AiActionUiState(
+                errorMessage = "Isi teks/Markdown materi ini masih kosong. Tempel ringkasan materi terlebih dahulu sebelum mengekstrak tugas.",
+            )
+            return
+        }
+        val state = uiState.value
+        val courseName = material.courseId?.let { cid ->
+            state.allCourses.firstOrNull { it.id == cid }?.let { "${it.shortCode} - ${it.name}" }
+        }
+        viewModelScope.launch {
+            _aiActionState.value = AiActionUiState(
+                isLoading = true,
+                loadingLabel = "Mengekstrak tugas & syarat dari materi...",
+            )
+            val request = BuildAiPromptRequestDto(
+                action = AiAction.EXTRACT_TASK,
+                taskContext = courseName?.let {
+                    AiTaskContextDto(
+                        title = material.title,
+                        courseName = it,
+                        weekNumber = material.weekNumber,
+                    )
+                },
+                materialTitle = material.title,
+                materialMarkdown = material.markdownContent,
+                todayIso = state.todayIso,
+            )
+            val outcome = aiService.runAction(state.semesterConfig, request)
+            _aiActionState.value = outcome.fold(
+                onSuccess = { data ->
+                    val draft = data.result.taskDraft
+                    if (draft == null) {
+                        AiActionUiState(errorMessage = "AI tidak mengembalikan draf tugas.")
+                    } else {
+                        AiActionUiState(
+                            pendingPreview = AiPreviewDraft.ExtractTaskFromMaterial(
+                                materialId = material.id,
+                                defaultCourseId = material.courseId,
+                                defaultWeekNumber = material.weekNumber,
+                                draft = draft,
+                                truncated = data.truncated,
+                                providerLabel = data.providerLabel,
+                            )
+                        )
+                    }
+                },
+                onFailure = { err -> mapAiActionFailure(err) },
+            )
+        }
+    }
+
+    fun requestExtractCriteriaForTask(taskWithDetails: TaskWithDetails) {
+        val state = uiState.value
+        val combinedMaterials = buildMaterialContextForTask(taskWithDetails, state.materials, includeWeekInsights = false)
+        if (taskWithDetails.task.notes.isBlank() && combinedMaterials.isNullOrBlank()) {
+            _aiActionState.value = AiActionUiState(
+                errorMessage = "Tambahkan catatan tugas atau lampirkan materi terlebih dahulu agar AI bisa mengekstrak syarat wajib.",
+            )
+            return
+        }
+        viewModelScope.launch {
+            _aiActionState.value = AiActionUiState(
+                isLoading = true,
+                loadingLabel = "Mengekstrak syarat wajib tugas...",
+            )
+            val request = BuildAiPromptRequestDto(
+                action = AiAction.EXTRACT_TASK,
+                taskContext = buildTaskContextDto(taskWithDetails),
+                materialTitle = taskWithDetails.materials.firstOrNull()?.title,
+                materialMarkdown = combinedMaterials,
+                todayIso = state.todayIso,
+            )
+            val outcome = aiService.runAction(state.semesterConfig, request)
+            _aiActionState.value = outcome.fold(
+                onSuccess = { data ->
+                    val draft = data.result.taskDraft
+                    if (draft == null || draft.criteria.isEmpty()) {
+                        AiActionUiState(errorMessage = "AI tidak menemukan daftar syarat konkret pada catatan/materi ini.")
+                    } else {
+                        AiActionUiState(
+                            pendingPreview = AiPreviewDraft.ExtractCriteriaForTask(
+                                taskId = taskWithDetails.task.id,
+                                draft = draft,
+                                truncated = data.truncated,
+                                providerLabel = data.providerLabel,
+                            )
+                        )
+                    }
+                },
+                onFailure = { err -> mapAiActionFailure(err) },
+            )
+        }
+    }
+
+    fun requestBreakdownStepsForTask(taskWithDetails: TaskWithDetails) {
+        val state = uiState.value
+        val combinedMaterials = buildMaterialContextForTask(taskWithDetails, state.materials, includeWeekInsights = true)
+        viewModelScope.launch {
+            _aiActionState.value = AiActionUiState(
+                isLoading = true,
+                loadingLabel = "Memecah tugas menjadi langkah kerja...",
+            )
+            val request = BuildAiPromptRequestDto(
+                action = AiAction.BREAKDOWN_STEPS,
+                taskContext = buildTaskContextDto(taskWithDetails),
+                materialTitle = taskWithDetails.materials.firstOrNull()?.title,
+                materialMarkdown = combinedMaterials,
+                todayIso = state.todayIso,
+            )
+            val outcome = aiService.runAction(state.semesterConfig, request)
+            _aiActionState.value = outcome.fold(
+                onSuccess = { data ->
+                    val draft = data.result.breakdownDraft
+                    if (draft == null || draft.steps.isEmpty()) {
+                        AiActionUiState(errorMessage = "AI tidak mengembalikan daftar langkah kerja.")
+                    } else {
+                        AiActionUiState(
+                            pendingPreview = AiPreviewDraft.BreakdownStepsForTask(
+                                taskId = taskWithDetails.task.id,
+                                draft = draft,
+                                truncated = data.truncated,
+                                providerLabel = data.providerLabel,
+                            )
+                        )
+                    }
+                },
+                onFailure = { err -> mapAiActionFailure(err) },
+            )
+        }
+    }
+
+    fun requestStartGuideForTask(taskWithDetails: TaskWithDetails) {
+        val state = uiState.value
+        val combinedMaterials = buildMaterialContextForTask(taskWithDetails, state.materials, includeWeekInsights = true)
+        viewModelScope.launch {
+            _aiActionState.value = AiActionUiState(
+                isLoading = true,
+                loadingLabel = "Menyusun panduan Mulai dari Mana...",
+            )
+            val request = BuildAiPromptRequestDto(
+                action = AiAction.START_GUIDE,
+                taskContext = buildTaskContextDto(taskWithDetails),
+                materialTitle = taskWithDetails.materials.firstOrNull()?.title,
+                materialMarkdown = combinedMaterials,
+                todayIso = state.todayIso,
+            )
+            val outcome = aiService.runAction(state.semesterConfig, request)
+            _aiActionState.value = outcome.fold(
+                onSuccess = { data ->
+                    val draft = data.result.startGuideDraft
+                    if (draft == null) {
+                        AiActionUiState(errorMessage = "AI tidak mengembalikan panduan pengerjaan.")
+                    } else {
+                        AiActionUiState(
+                            pendingPreview = AiPreviewDraft.StartGuideForTask(
+                                taskId = taskWithDetails.task.id,
+                                draft = draft,
+                                truncated = data.truncated,
+                                providerLabel = data.providerLabel,
+                            )
+                        )
+                    }
+                },
+                onFailure = { err -> mapAiActionFailure(err) },
+            )
+        }
+    }
+
+    fun applyExtractedTaskFromMaterial(
+        materialId: Long,
+        title: String,
+        notes: String,
+        courseId: Long?,
+        weekNumber: Int,
+        deadlineIso: String?,
+        workMode: WorkMode,
+        groupName: String?,
+        taskType: TaskType,
+        selectedCriteria: List<String>,
+        onCreated: (Long) -> Unit = {},
+    ) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val id = repository.createTaskFromAiDraft(
+                title = title,
+                notes = notes,
+                courseId = courseId,
+                weekNumber = weekNumber,
+                assignedDate = DateFormatters.todayIso(),
+                deadlineEpochMs = DateFormatters.isoDateToEndOfDayEpochMs(deadlineIso),
+                workMode = workMode,
+                groupName = groupName,
+                taskType = taskType,
+                criteria = selectedCriteria,
+                sourceMaterialId = materialId,
+            )
+            _aiActionState.value = AiActionUiState()
+            onCreated(id)
+        }
+    }
+
+    fun applyAiChecklistItems(
+        taskId: Long,
+        selectedItems: List<String>,
+        source: ChecklistSource,
+        suggestedDeadlineIso: String? = null,
+    ) {
+        viewModelScope.launch {
+            if (selectedItems.isNotEmpty()) {
+                repository.addChecklistItems(taskId, selectedItems, source)
+            }
+            if (!suggestedDeadlineIso.isNullOrBlank() && DateFormatters.isValidIsoDate(suggestedDeadlineIso)) {
+                val existing = uiState.value.tasks.firstOrNull { it.task.id == taskId }?.task
+                if (existing != null && existing.deadlineEpochMs == null) {
+                    repository.updateTask(
+                        existing.copy(
+                            deadlineEpochMs = DateFormatters.isoDateToEndOfDayEpochMs(suggestedDeadlineIso),
+                        )
+                    )
+                }
+            }
+            _aiActionState.value = AiActionUiState()
+        }
+    }
+
+    fun appendStartGuideToTaskNotes(taskId: Long, guideText: String) {
+        if (guideText.isBlank()) {
+            _aiActionState.value = AiActionUiState()
+            return
+        }
+        viewModelScope.launch {
+            val existing = uiState.value.tasks.firstOrNull { it.task.id == taskId }?.task
+            if (existing != null) {
+                val mergedNotes = if (existing.notes.isBlank()) {
+                    guideText.trim()
+                } else {
+                    "${existing.notes.trim()}\n\n$guideText"
+                }
+                repository.updateTask(existing.copy(notes = mergedNotes))
+            }
+            _aiActionState.value = AiActionUiState()
+        }
+    }
+
+    private fun mapAiActionFailure(err: Throwable): AiActionUiState {
+        val aiErr = err as? AiProviderException
+        return AiActionUiState(
+            errorMessage = aiErr?.userMessage ?: err.message ?: "Gagal menjalankan aksi AI.",
+            errorIsConfigIssue = aiErr?.isConfigIssue ?: false,
+        )
+    }
+
+    private fun buildTaskContextDto(taskWithDetails: TaskWithDetails): AiTaskContextDto {
+        val t = taskWithDetails.task
+        val courseLabel = taskWithDetails.course?.let { "${it.shortCode} - ${it.name}" }
+        return AiTaskContextDto(
+            title = t.title,
+            notes = t.notes,
+            courseName = courseLabel,
+            weekNumber = t.weekNumber,
+            workMode = t.workMode,
+            groupName = t.groupName,
+            taskType = t.taskType,
+            deadlineIso = DateFormatters.epochMsToIsoDate(t.deadlineEpochMs).takeIf { it.isNotBlank() },
+            existingChecklist = taskWithDetails.sortedChecklist.map { it.text },
+        )
+    }
+
+    private fun buildMaterialContextForTask(
+        taskWithDetails: TaskWithDetails,
+        allMaterials: List<MaterialEntity>,
+        includeWeekInsights: Boolean,
+    ): String? {
+        val linkedIds = taskWithDetails.materials.map { it.id }.toSet()
+        val sections = mutableListOf<String>()
+
+        taskWithDetails.materials
+            .filter { it.markdownContent.isNotBlank() }
+            .forEach { mat ->
+                sections.add("### ${mat.title}\n${mat.markdownContent.trim()}")
+            }
+
+        if (includeWeekInsights) {
+            val weekMaterials = allMaterials.filter { mat ->
+                mat.id !in linkedIds &&
+                    mat.weekNumber == taskWithDetails.task.weekNumber &&
+                    mat.markdownContent.isNotBlank() &&
+                    (mat.kind == MaterialKind.LECTURER_INSIGHT ||
+                        (taskWithDetails.task.courseId != null && mat.courseId == taskWithDetails.task.courseId))
+            }
+            weekMaterials.take(3).forEach { mat ->
+                sections.add("### ${mat.title} (Minggu ${mat.weekNumber})\n${mat.markdownContent.trim()}")
+            }
+        }
+
+        return sections.joinToString("\n\n").takeIf { it.isNotBlank() }
+    }
+
     fun saveCourse(id: Long = 0, name: String, shortCode: String, colorHex: String) {
         if (name.isBlank() || shortCode.isBlank()) return
         viewModelScope.launch {
@@ -378,11 +814,15 @@ class MainViewModel(
     }
 
     companion object {
-        fun factory(repository: AssignmentRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: AssignmentRepository,
+            secureKeyStore: SecureKeyStore,
+            aiService: AiAssistantService,
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return MainViewModel(repository) as T
+                    return MainViewModel(repository, secureKeyStore, aiService) as T
                 }
             }
     }
