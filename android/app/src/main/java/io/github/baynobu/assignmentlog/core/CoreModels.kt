@@ -244,3 +244,79 @@ data class HtmlToMarkdownResponseDto(
     val charCount: Int,
     val looksLikeEmptyJsPage: Boolean,
 )
+
+@Serializable
+enum class AiAction {
+    EXTRACT_TASK,
+    BREAKDOWN_STEPS,
+    START_GUIDE,
+}
+
+@Serializable
+data class AiTaskContextDto(
+    val title: String,
+    val notes: String = "",
+    val courseName: String? = null,
+    val weekNumber: Int? = null,
+    val workMode: WorkMode? = null,
+    val groupName: String? = null,
+    val taskType: TaskType? = null,
+    val deadlineIso: String? = null,
+    val existingChecklist: List<String> = emptyList(),
+)
+
+@Serializable
+data class BuildAiPromptRequestDto(
+    val action: AiAction,
+    val taskContext: AiTaskContextDto? = null,
+    val materialTitle: String? = null,
+    val materialMarkdown: String? = null,
+    val todayIso: String? = null,
+    val maxContextChars: Int = 24_000,
+)
+
+@Serializable
+data class BuildAiPromptResponseDto(
+    val systemPrompt: String,
+    val userPrompt: String,
+    val truncated: Boolean,
+)
+
+@Serializable
+data class ValidateAiResponseRequestDto(
+    val action: AiAction,
+    val rawModelOutput: String,
+)
+
+@Serializable
+data class AiTaskDraftDto(
+    val title: String,
+    val summary: String = "",
+    val workMode: WorkMode = WorkMode.INDIVIDUAL,
+    val taskType: TaskType = TaskType.OTHER,
+    val deadlineIso: String? = null,
+    val criteria: List<String> = emptyList(),
+)
+
+@Serializable
+data class AiBreakdownDraftDto(
+    val summary: String = "",
+    val steps: List<String> = emptyList(),
+    val estimatedMinutes: Int? = null,
+)
+
+@Serializable
+data class AiStartGuideDraftDto(
+    val firstStep: String,
+    val strategy: String = "",
+    val checklistFocus: List<String> = emptyList(),
+    val pitfalls: List<String> = emptyList(),
+)
+
+@Serializable
+data class ValidateAiResponseResultDto(
+    val action: AiAction,
+    val taskDraft: AiTaskDraftDto? = null,
+    val breakdownDraft: AiBreakdownDraftDto? = null,
+    val startGuideDraft: AiStartGuideDraftDto? = null,
+)
