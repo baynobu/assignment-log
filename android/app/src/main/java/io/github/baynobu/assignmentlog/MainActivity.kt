@@ -35,6 +35,7 @@ import io.github.baynobu.assignmentlog.ui.MainViewModel
 import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
 import io.github.baynobu.assignmentlog.ui.screens.GroupPblScreen
 import io.github.baynobu.assignmentlog.ui.screens.LogScreen
+import io.github.baynobu.assignmentlog.ui.screens.MaterialViewerScreen
 import io.github.baynobu.assignmentlog.ui.screens.MaterialsScreen
 import io.github.baynobu.assignmentlog.ui.screens.SettingsScreen
 import io.github.baynobu.assignmentlog.ui.screens.TaskDetailScreen
@@ -88,12 +89,14 @@ private fun AssignmentLogRoot(
 
     var activeTab by remember { mutableStateOf(AppTab.LOG) }
     var selectedTaskId by remember { mutableStateOf<Long?>(null) }
+    var selectedMaterialId by remember { mutableStateOf<Long?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var quickAddMode by remember { mutableStateOf<WorkMode?>(null) }
 
     LaunchedEffect(externalOpenTaskId) {
         if (externalOpenTaskId != null) {
             selectedTaskId = externalOpenTaskId
+            selectedMaterialId = null
             showSettings = false
             onConsumeExternalTaskId()
         }
@@ -101,6 +104,9 @@ private fun AssignmentLogRoot(
 
     val activeTask = selectedTaskId?.let { id ->
         state.tasks.firstOrNull { it.task.id == id }
+    }
+    val activeMaterial = selectedMaterialId?.let { id ->
+        state.materials.firstOrNull { it.id == id }
     }
 
     if (showSettings) {
@@ -119,11 +125,30 @@ private fun AssignmentLogRoot(
         return
     }
 
+    if (activeMaterial != null) {
+        BackHandler { selectedMaterialId = null }
+        val course = activeMaterial.courseId?.let { cid ->
+            state.allCourses.firstOrNull { it.id == cid }
+        }
+        MaterialViewerScreen(
+            material = activeMaterial,
+            course = course,
+            tasks = state.tasks,
+            onBack = { selectedMaterialId = null },
+            onUpdateMaterial = viewModel::updateMaterial,
+            onDeleteMaterial = viewModel::deleteMaterial,
+            onLinkTask = viewModel::linkTaskMaterial,
+            onUnlinkTask = viewModel::unlinkTaskMaterial,
+        )
+        return
+    }
+
     if (activeTask != null) {
         BackHandler { selectedTaskId = null }
         TaskDetailScreen(
             taskWithDetails = activeTask,
             courses = state.activeCourses,
+            allMaterials = state.materials,
             totalWeeks = state.semesterConfig.totalWeeks,
             onBack = { selectedTaskId = null },
             onSaveTask = viewModel::updateTask,
@@ -131,6 +156,9 @@ private fun AssignmentLogRoot(
             onAddChecklistItem = viewModel::addChecklistItem,
             onToggleChecklistItem = viewModel::toggleChecklistItem,
             onDeleteChecklistItem = viewModel::deleteChecklistItem,
+            onOpenMaterial = { selectedMaterialId = it },
+            onLinkMaterial = viewModel::linkTaskMaterial,
+            onUnlinkMaterial = viewModel::unlinkTaskMaterial,
         )
         return
     }
@@ -193,6 +221,7 @@ private fun AssignmentLogRoot(
                 onSelectWeek = viewModel::selectWeek,
                 onToggleTaskDone = viewModel::toggleTaskDone,
                 onOpenTaskDetail = { selectedTaskId = it },
+                onOpenMaterial = { selectedMaterialId = it },
                 onAddInsight = { title, content, week ->
                     viewModel.addLecturerInsight(title, content, week, courseId = null)
                 },
@@ -209,8 +238,17 @@ private fun AssignmentLogRoot(
 
             AppTab.MATERIALS -> MaterialsScreen(
                 state = state,
-                onAddInsight = { title, content, week ->
-                    viewModel.addLecturerInsight(title, content, week, courseId = null)
+                onOpenMaterial = { selectedMaterialId = it },
+                onSaveMaterial = { title, courseId, week, kind, url, localPath, md ->
+                    viewModel.saveMaterial(
+                        title = title,
+                        courseId = courseId,
+                        weekNumber = week,
+                        kind = kind,
+                        sourceUrl = url,
+                        localFilePath = localPath,
+                        markdownContent = md,
+                    )
                 },
                 onDeleteMaterial = viewModel::deleteMaterial,
                 modifier = Modifier.padding(innerPadding),
