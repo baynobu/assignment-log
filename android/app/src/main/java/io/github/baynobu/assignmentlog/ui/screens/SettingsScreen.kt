@@ -33,9 +33,15 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -75,10 +81,18 @@ import io.github.baynobu.assignmentlog.BuildConfig
 import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.ai.RECOMMENDED_GEMINI_MODELS
 import io.github.baynobu.assignmentlog.core.MilestoneKind
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterSummaryRow
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
 import io.github.baynobu.assignmentlog.ui.AiConnectionTestState
 import io.github.baynobu.assignmentlog.ui.AppUiState
+import io.github.baynobu.assignmentlog.ui.components.CreateSemesterDialog
+import io.github.baynobu.assignmentlog.ui.components.EditSemesterDialog
+import io.github.baynobu.assignmentlog.ui.components.NeutralTag
+import io.github.baynobu.assignmentlog.ui.components.suggestNextSemesterName
 import io.github.baynobu.assignmentlog.ui.theme.PresetCourseColors
+import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 import io.github.baynobu.assignmentlog.ui.theme.parseCourseColor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
@@ -90,7 +104,22 @@ fun SettingsScreen(
     state: AppUiState,
     aiTestState: AiConnectionTestState,
     onBack: () -> Unit,
-    onSaveSemester: (label: String, startIso: String, totalWeeks: Int) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleBentoExpanded: (Boolean) -> Unit,
+    onReopenOnboarding: () -> Unit,
+    onCreateSemester: (
+        name: String,
+        startDateIso: String,
+        totalWeeks: Int,
+        setActive: Boolean,
+        archivePreviousActive: Boolean,
+        seedDefaultMilestones: Boolean,
+    ) -> Unit,
+    onUpdateSemester: (SemesterEntity) -> Unit,
+    onSelectViewedSemester: (Long) -> Unit,
+    onSetActiveSemester: (Long) -> Unit,
+    onArchiveSemester: (Long) -> Unit,
+    onDeleteSemester: (Long) -> Unit,
     onSaveNotificationSettings: (
         digestEnabled: Boolean,
         digestHour: Int,
@@ -120,6 +149,7 @@ fun SettingsScreen(
     onDeleteMilestone: (Long) -> Unit,
 ) {
     val context = LocalContext.current
+    val extended = extendedColors()
     var notifStatusRefreshTick by remember { mutableIntStateOf(0) }
     val notifStatus = remember(notifStatusRefreshTick, state.tasks.size, state.semesterConfig) {
         AlarmScheduler.getNotificationStatus(context)
@@ -130,16 +160,6 @@ fun SettingsScreen(
     ) { _ ->
         notifStatusRefreshTick += 1
         onRescheduleReminders()
-    }
-
-    var semesterLabel by remember(state.semesterConfig) {
-        mutableStateOf(state.semesterConfig.semesterLabel)
-    }
-    var semesterStartIso by remember(state.semesterConfig) {
-        mutableStateOf(state.semesterConfig.semesterStartIso)
-    }
-    var totalWeeksText by remember(state.semesterConfig) {
-        mutableStateOf(state.semesterConfig.totalWeeks.toString())
     }
 
     var digestEnabled by remember(state.semesterConfig) {
@@ -181,10 +201,9 @@ fun SettingsScreen(
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
     var showAddMilestoneDialog by remember { mutableStateOf(false) }
-
-    val startValid = DateFormatters.isValidIsoDate(semesterStartIso)
-    val parsedWeeks = totalWeeksText.toIntOrNull()
-    val weeksValid = parsedWeeks != null && parsedWeeks in 1..52
+    var showCreateSemesterDialog by remember { mutableStateOf(false) }
+    var editingSemester by remember { mutableStateOf<SemesterEntity?>(null) }
+    var deletingSemesterRow by remember { mutableStateOf<SemesterSummaryRow?>(null) }
 
     Scaffold(
         topBar = {
@@ -209,59 +228,223 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Semester configuration
+            // Appearance & Theme section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = "Konfigurasi Semester",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    )
-                    OutlinedTextField(
-                        value = semesterLabel,
-                        onValueChange = { semesterLabel = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Nama Semester") },
-                        singleLine = true,
-                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedTextField(
-                            value = semesterStartIso,
-                            onValueChange = { semesterStartIso = it },
-                            modifier = Modifier.weight(1.4f),
-                            label = { Text("Mulai Minggu 1 (ISO)") },
-                            placeholder = { Text("2027-02-08") },
-                            isError = !startValid,
-                            singleLine = true,
+                        Icon(
+                            imageVector = Icons.Outlined.Palette,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
-                        OutlinedTextField(
-                            value = totalWeeksText,
-                            onValueChange = { totalWeeksText = it },
-                            modifier = Modifier.weight(0.8f),
-                            label = { Text("Minggu") },
-                            isError = !weeksValid,
-                            singleLine = true,
+                        Text(
+                            text = "Tampilan & Tema",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         )
                     }
-                    Button(
-                        onClick = {
-                            if (startValid && parsedWeeks != null) {
-                                onSaveSemester(semesterLabel, semesterStartIso, parsedWeeks)
-                            }
-                        },
-                        enabled = startValid && weeksValid && semesterLabel.isNotBlank(),
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("Simpan Semester")
+                        val themeOptions = listOf(
+                            Triple(ThemeMode.SYSTEM, Icons.Outlined.SettingsBrightness, DateFormatters.themeModeLabel(ThemeMode.SYSTEM)),
+                            Triple(ThemeMode.LIGHT, Icons.Outlined.LightMode, DateFormatters.themeModeLabel(ThemeMode.LIGHT)),
+                            Triple(ThemeMode.DARK, Icons.Outlined.DarkMode, DateFormatters.themeModeLabel(ThemeMode.DARK)),
+                        )
+                        themeOptions.forEach { (mode, icon, label) ->
+                            FilterChip(
+                                selected = state.semesterConfig.themeMode == mode,
+                                onClick = { onSelectThemeMode(mode) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ringkasan Bento di Beranda",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Tampilkan 4 kartu ringkasan warna-warni di atas daftar log.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.semesterConfig.bentoExpanded,
+                            onCheckedChange = onToggleBentoExpanded,
+                        )
+                    }
+
+                    OutlinedButton(onClick = onReopenOnboarding) {
+                        Text("Lihat Layar Sambutan (Onboarding)")
+                    }
+                }
+            }
+
+            // Multi-Semester Management section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extended.cardBorder),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Kelola Semester",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                        TextButton(onClick = { showCreateSemesterDialog = true }) {
+                            Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                            Text("Baru")
+                        }
+                    }
+
+                    Text(
+                        text = "Tepat 1 semester berstatus Aktif (target notifikasi offline, Share Sheet WA & Widget). Semester arsip tetap bisa dibuka dalam mode baca-saja.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    val canArchiveOrDelete = state.semesterSummaries.size > 1
+                    state.semesterSummaries.forEach { row ->
+                        val sem = row.semester
+                        val isViewed = state.viewedSemester?.id == sem.id
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (sem.isActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                },
+                            ),
+                            border = BorderStroke(
+                                width = if (sem.isActive) 1.5.dp else 1.dp,
+                                color = if (sem.isActive) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                } else {
+                                    extended.cardBorder
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sem.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                        Text(
+                                            text = "Mulai ${DateFormatters.formatShortDate(sem.startDateIso)} · ${sem.totalWeeks} minggu",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (sem.isActive) {
+                                            NeutralTag(text = "Aktif")
+                                        } else if (sem.isArchived) {
+                                            NeutralTag(text = "Arsip")
+                                        }
+                                        if (isViewed && !sem.isActive) {
+                                            NeutralTag(text = "Dibuka")
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = "${row.completedTasks}/${row.totalTasks} tugas selesai · ${row.groupPblTasks} PBL · ${row.courseCount} matkul · ${row.materialCount} materi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    OutlinedButton(onClick = { editingSemester = sem }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(" Edit")
+                                    }
+                                    if (!isViewed) {
+                                        OutlinedButton(onClick = { onSelectViewedSemester(sem.id) }) {
+                                            Text("Lihat")
+                                        }
+                                    }
+                                    if (!sem.isActive) {
+                                        Button(onClick = { onSetActiveSemester(sem.id) }) {
+                                            Text("Jadikan Aktif")
+                                        }
+                                    }
+                                    if (!sem.isArchived && canArchiveOrDelete) {
+                                        OutlinedButton(onClick = { onArchiveSemester(sem.id) }) {
+                                            Text("Arsipkan")
+                                        }
+                                    }
+                                    if (canArchiveOrDelete) {
+                                        TextButton(onClick = { deletingSemesterRow = row }) {
+                                            Text("Hapus", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -269,9 +452,9 @@ fun SettingsScreen(
             // Courses section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -282,13 +465,23 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "Daftar Mata Kuliah",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        )
-                        TextButton(onClick = { showAddCourseDialog = true }) {
-                            Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
-                            Text("Tambah")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daftar Mata Kuliah",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = state.semesterConfig.semesterLabel +
+                                    if (state.isViewingArchive) " · Mode Arsip (hanya-baca)" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!state.isViewingArchive) {
+                            TextButton(onClick = { showAddCourseDialog = true }) {
+                                Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                                Text("Tambah")
+                            }
                         }
                     }
 
@@ -331,17 +524,19 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onToggleCourseArchived(course.id, !course.isArchived) },
-                                ) {
-                                    Icon(
-                                        imageVector = if (course.isArchived) {
-                                            Icons.Outlined.Unarchive
-                                        } else {
-                                            Icons.Outlined.Archive
-                                        },
-                                        contentDescription = if (course.isArchived) "Aktifkan" else "Arsipkan",
-                                    )
+                                if (!state.isViewingArchive) {
+                                    IconButton(
+                                        onClick = { onToggleCourseArchived(course.id, !course.isArchived) },
+                                    ) {
+                                        Icon(
+                                            imageVector = if (course.isArchived) {
+                                                Icons.Outlined.Unarchive
+                                            } else {
+                                                Icons.Outlined.Archive
+                                            },
+                                            contentDescription = if (course.isArchived) "Aktifkan" else "Arsipkan",
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -352,9 +547,9 @@ fun SettingsScreen(
             // Milestones section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -365,13 +560,23 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "Milestone Semester",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        )
-                        TextButton(onClick = { showAddMilestoneDialog = true }) {
-                            Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
-                            Text("Tambah")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Milestone Semester",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = state.semesterConfig.semesterLabel +
+                                    if (state.isViewingArchive) " · Mode Arsip (hanya-baca)" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!state.isViewingArchive) {
+                            TextButton(onClick = { showAddMilestoneDialog = true }) {
+                                Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                                Text("Tambah")
+                            }
                         }
                     }
 
@@ -391,12 +596,14 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IconButton(onClick = { onDeleteMilestone(milestone.id) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Hapus milestone",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            if (!state.isViewingArchive) {
+                                IconButton(onClick = { onDeleteMilestone(milestone.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Hapus milestone",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -406,9 +613,9 @@ fun SettingsScreen(
             // Offline Notifications section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -591,9 +798,9 @@ fun SettingsScreen(
             // AI Provider (BYOK) section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -905,9 +1112,11 @@ fun SettingsScreen(
             // Tentang & Open Source
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 ),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -984,6 +1193,58 @@ fun SettingsScreen(
             onSave = { week, label, kind ->
                 onSaveMilestone(week, label, kind)
                 showAddMilestoneDialog = false
+            },
+        )
+    }
+
+    if (showCreateSemesterDialog) {
+        CreateSemesterDialog(
+            suggestedName = suggestNextSemesterName(state.semesterSummaries.map { it.semester.name }),
+            onDismiss = { showCreateSemesterDialog = false },
+            onCreate = { name, startIso, weeks, setActive, archivePrev, seedMilestones ->
+                onCreateSemester(name, startIso, weeks, setActive, archivePrev, seedMilestones)
+                showCreateSemesterDialog = false
+            },
+        )
+    }
+
+    val targetEdit = editingSemester
+    if (targetEdit != null) {
+        EditSemesterDialog(
+            semester = targetEdit,
+            onDismiss = { editingSemester = null },
+            onSave = { updated ->
+                onUpdateSemester(updated)
+                editingSemester = null
+            },
+        )
+    }
+
+    val targetDelete = deletingSemesterRow
+    if (targetDelete != null) {
+        AlertDialog(
+            onDismissRequest = { deletingSemesterRow = null },
+            title = { Text("Hapus ${targetDelete.semester.name}?") },
+            text = {
+                Text(
+                    "Seluruh data di ${targetDelete.semester.name} akan dihapus permanen: " +
+                        "${targetDelete.totalTasks} tugas (beserta checklist), " +
+                        "${targetDelete.courseCount} mata kuliah, dan " +
+                        "${targetDelete.materialCount} materi (termasuk file PDF lokal)."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteSemester(targetDelete.semester.id)
+                        deletingSemesterRow = null
+                    },
+                ) {
+                    Text("Hapus Permanen", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSemesterRow = null }) { Text("Batal") }
             },
         )
     }

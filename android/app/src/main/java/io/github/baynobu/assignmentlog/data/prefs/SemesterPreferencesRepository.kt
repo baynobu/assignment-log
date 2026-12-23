@@ -11,11 +11,31 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.ai.DEFAULT_GEMINI_MODEL
 import io.github.baynobu.assignmentlog.ai.DEFAULT_OLLAMA_MODEL
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.assignmentPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "assignment_prefs"
+)
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    companion object {
+        fun fromStored(raw: String?): ThemeMode =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+data class LegacySemesterPrefs(
+    val label: String?,
+    val startIso: String?,
+    val totalWeeks: Int?,
+    val alreadyMigrated: Boolean,
 )
 
 data class SemesterConfig(
@@ -31,13 +51,23 @@ data class SemesterConfig(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val ollamaBaseUrl: String = "",
     val ollamaModel: String = DEFAULT_OLLAMA_MODEL,
-)
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val onboardingCompleted: Boolean = false,
+    val bentoExpanded: Boolean = true,
+) {
+    fun withSemester(semester: SemesterEntity): SemesterConfig = copy(
+        semesterLabel = semester.name,
+        semesterStartIso = semester.startDateIso,
+        totalWeeks = semester.totalWeeks.coerceIn(1, 52),
+    )
+}
 
 class SemesterPreferencesRepository(private val context: Context) {
     private object Keys {
         val SEMESTER_LABEL = stringPreferencesKey("semester_label")
         val SEMESTER_START_ISO = stringPreferencesKey("semester_start_iso")
         val TOTAL_WEEKS = intPreferencesKey("total_weeks")
+        val LEGACY_SEMESTER_MIGRATED_V2 = booleanPreferencesKey("legacy_semester_migrated_v2")
         val DIGEST_ENABLED = booleanPreferencesKey("digest_enabled")
         val DIGEST_HOUR = intPreferencesKey("digest_hour")
         val DIGEST_MINUTE = intPreferencesKey("digest_minute")
@@ -47,6 +77,9 @@ class SemesterPreferencesRepository(private val context: Context) {
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val OLLAMA_BASE_URL = stringPreferencesKey("ollama_base_url")
         val OLLAMA_MODEL = stringPreferencesKey("ollama_model")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val BENTO_EXPANDED = booleanPreferencesKey("bento_expanded")
     }
 
     val semesterConfig: Flow<SemesterConfig> = context.assignmentPrefsDataStore.data.map { prefs ->
@@ -65,7 +98,26 @@ class SemesterPreferencesRepository(private val context: Context) {
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL]?.trim().orEmpty(),
             ollamaModel = prefs[Keys.OLLAMA_MODEL]?.trim()?.ifEmpty { DEFAULT_OLLAMA_MODEL }
                 ?: DEFAULT_OLLAMA_MODEL,
+            themeMode = ThemeMode.fromStored(prefs[Keys.THEME_MODE]),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            bentoExpanded = prefs[Keys.BENTO_EXPANDED] ?: true,
         )
+    }
+
+    suspend fun readLegacySemesterPrefs(): LegacySemesterPrefs {
+        val prefs = context.assignmentPrefsDataStore.data.first()
+        return LegacySemesterPrefs(
+            label = prefs[Keys.SEMESTER_LABEL],
+            startIso = prefs[Keys.SEMESTER_START_ISO],
+            totalWeeks = prefs[Keys.TOTAL_WEEKS],
+            alreadyMigrated = prefs[Keys.LEGACY_SEMESTER_MIGRATED_V2] ?: false,
+        )
+    }
+
+    suspend fun markLegacySemesterMigrated() {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.LEGACY_SEMESTER_MIGRATED_V2] = true
+        }
     }
 
     suspend fun updateSemesterConfig(
@@ -107,6 +159,24 @@ class SemesterPreferencesRepository(private val context: Context) {
             prefs[Keys.GEMINI_MODEL] = geminiModel.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
             prefs[Keys.OLLAMA_BASE_URL] = ollamaBaseUrl.trim()
             prefs[Keys.OLLAMA_MODEL] = ollamaModel.trim().ifEmpty { DEFAULT_OLLAMA_MODEL }
+        }
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setBentoExpanded(expanded: Boolean) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.BENTO_EXPANDED] = expanded
         }
     }
 }

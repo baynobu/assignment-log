@@ -61,6 +61,7 @@ import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
@@ -73,6 +74,10 @@ fun TaskDetailScreen(
     allMaterials: List<MaterialEntity>,
     totalWeeks: Int,
     activeAiProvider: AiProviderId,
+    isReadOnly: Boolean = false,
+    semesterName: String = "",
+    activeSemesterName: String? = null,
+    onReturnToActiveSemester: () -> Unit = {},
     onBack: () -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
     onDeleteTask: (Long) -> Unit,
@@ -120,12 +125,14 @@ fun TaskDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Hapus tugas",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
+                    if (!isReadOnly) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Hapus tugas",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 },
             )
@@ -139,9 +146,21 @@ fun TaskDetailScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (isReadOnly) {
+                ArchiveModeBanner(
+                    semesterName = semesterName,
+                    activeSemesterName = activeSemesterName,
+                    onReturnToActive = {
+                        onReturnToActiveSemester()
+                        onBack()
+                    },
+                )
+            }
+
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { if (!isReadOnly) title = it },
+                readOnly = isReadOnly,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Judul tugas") },
             )
@@ -151,7 +170,8 @@ fun TaskDetailScreen(
                 WorkMode.entries.forEach { mode ->
                     FilterChip(
                         selected = workMode == mode,
-                        onClick = { workMode = mode },
+                        onClick = { if (!isReadOnly) workMode = mode },
+                        enabled = !isReadOnly,
                         label = { Text(DateFormatters.workModeLabel(mode)) },
                     )
                 }
@@ -160,7 +180,8 @@ fun TaskDetailScreen(
             if (workMode == WorkMode.GROUP_PBL) {
                 OutlinedTextField(
                     value = groupName,
-                    onValueChange = { groupName = it },
+                    onValueChange = { if (!isReadOnly) groupName = it },
+                    readOnly = isReadOnly,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Nama Proyek / Kelompok PBL") },
                     singleLine = true,
@@ -177,15 +198,17 @@ fun TaskDetailScreen(
                     text = "Minggu ke-$weekNumber (dari $totalWeeks)",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { if (weekNumber > 1) weekNumber -= 1 },
-                        enabled = weekNumber > 1,
-                    ) { Text("-1") }
-                    TextButton(
-                        onClick = { if (weekNumber < totalWeeks) weekNumber += 1 },
-                        enabled = weekNumber < totalWeeks,
-                    ) { Text("+1") }
+                if (!isReadOnly) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { if (weekNumber > 1) weekNumber -= 1 },
+                            enabled = weekNumber > 1,
+                        ) { Text("-1") }
+                        TextButton(
+                            onClick = { if (weekNumber < totalWeeks) weekNumber += 1 },
+                            enabled = weekNumber < totalWeeks,
+                        ) { Text("+1") }
+                    }
                 }
             }
 
@@ -203,13 +226,15 @@ fun TaskDetailScreen(
                     ) {
                         FilterChip(
                             selected = courseId == null,
-                            onClick = { courseId = null },
+                            onClick = { if (!isReadOnly) courseId = null },
+                            enabled = !isReadOnly,
                             label = { Text("Tanpa Matkul") },
                         )
                         courses.forEach { course ->
                             FilterChip(
                                 selected = courseId == course.id,
-                                onClick = { courseId = course.id },
+                                onClick = { if (!isReadOnly) courseId = course.id },
+                                enabled = !isReadOnly,
                                 label = { Text("${course.shortCode} · ${course.name}") },
                             )
                         }
@@ -224,7 +249,8 @@ fun TaskDetailScreen(
             ) {
                 OutlinedTextField(
                     value = assignedDate,
-                    onValueChange = { assignedDate = it },
+                    onValueChange = { if (!isReadOnly) assignedDate = it },
+                    readOnly = isReadOnly,
                     modifier = Modifier.weight(1f),
                     label = { Text("Tgl Masuk") },
                     isError = !assignedValid,
@@ -232,7 +258,8 @@ fun TaskDetailScreen(
                 )
                 OutlinedTextField(
                     value = deadlineIso,
-                    onValueChange = { deadlineIso = it },
+                    onValueChange = { if (!isReadOnly) deadlineIso = it },
+                    readOnly = isReadOnly,
                     modifier = Modifier.weight(1f),
                     label = { Text("Deadline (ISO)") },
                     placeholder = { Text("Kosong = Tanpa DL") },
@@ -240,7 +267,7 @@ fun TaskDetailScreen(
                     singleLine = true,
                 )
             }
-            if (deadlineIso.isNotBlank()) {
+            if (!isReadOnly && deadlineIso.isNotBlank()) {
                 TextButton(onClick = { deadlineIso = "" }) {
                     Text("Hapus Deadline (jadikan Tanpa DL)")
                 }
@@ -260,7 +287,8 @@ fun TaskDetailScreen(
                     TaskType.entries.forEach { type ->
                         FilterChip(
                             selected = taskType == type,
-                            onClick = { taskType = type },
+                            onClick = { if (!isReadOnly) taskType = type },
+                            enabled = !isReadOnly,
                             label = { Text(DateFormatters.taskTypeLabel(type)) },
                         )
                     }
@@ -269,34 +297,37 @@ fun TaskDetailScreen(
 
             OutlinedTextField(
                 value = notes,
-                onValueChange = { notes = it },
+                onValueChange = { if (!isReadOnly) notes = it },
+                readOnly = isReadOnly,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Catatan / detail / link pengumpulan") },
                 minLines = 3,
                 maxLines = 6,
             )
 
-            Button(
-                onClick = {
-                    onSaveTask(
-                        task.copy(
-                            title = title.trim(),
-                            notes = notes.trim(),
-                            courseId = courseId,
-                            weekNumber = weekNumber,
-                            assignedDate = assignedDate.trim(),
-                            deadlineEpochMs = DateFormatters.isoDateToEndOfDayEpochMs(deadlineIso),
-                            workMode = workMode,
-                            groupName = groupName.trim().takeIf { it.isNotEmpty() && workMode == WorkMode.GROUP_PBL },
-                            taskType = taskType,
+            if (!isReadOnly) {
+                Button(
+                    onClick = {
+                        onSaveTask(
+                            task.copy(
+                                title = title.trim(),
+                                notes = notes.trim(),
+                                courseId = courseId,
+                                weekNumber = weekNumber,
+                                assignedDate = assignedDate.trim(),
+                                deadlineEpochMs = DateFormatters.isoDateToEndOfDayEpochMs(deadlineIso),
+                                workMode = workMode,
+                                groupName = groupName.trim().takeIf { it.isNotEmpty() && workMode == WorkMode.GROUP_PBL },
+                                taskType = taskType,
+                            )
                         )
-                    )
-                    onBack()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = title.isNotBlank() && assignedValid && deadlineValid,
-            ) {
-                Text("Simpan Perubahan")
+                        onBack()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = title.isNotBlank() && assignedValid && deadlineValid,
+                ) {
+                    Text("Simpan Perubahan")
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -345,7 +376,8 @@ fun TaskDetailScreen(
                         ) {
                             Checkbox(
                                 checked = item.isDone,
-                                onCheckedChange = { checked -> onToggleChecklistItem(item.id, checked) },
+                                onCheckedChange = if (isReadOnly) null else { checked -> onToggleChecklistItem(item.id, checked) },
+                                enabled = !isReadOnly,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -371,41 +403,45 @@ fun TaskDetailScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { onDeleteChecklistItem(item.id) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Hapus checklist",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            if (!isReadOnly) {
+                                IconButton(onClick = { onDeleteChecklistItem(item.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Hapus checklist",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = newChecklistText,
-                            onValueChange = { newChecklistText = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("Tambah syarat / langkah kerja...") },
-                            singleLine = true,
-                        )
-                        IconButton(
-                            onClick = {
-                                if (newChecklistText.isNotBlank()) {
-                                    onAddChecklistItem(task.id, newChecklistText)
-                                    newChecklistText = ""
-                                }
-                            },
-                            enabled = newChecklistText.isNotBlank(),
+                    if (!isReadOnly) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = "Tambah item checklist",
+                            OutlinedTextField(
+                                value = newChecklistText,
+                                onValueChange = { newChecklistText = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Tambah syarat / langkah kerja...") },
+                                singleLine = true,
                             )
+                            IconButton(
+                                onClick = {
+                                    if (newChecklistText.isNotBlank()) {
+                                        onAddChecklistItem(task.id, newChecklistText)
+                                        newChecklistText = ""
+                                    }
+                                },
+                                enabled = newChecklistText.isNotBlank(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = "Tambah item checklist",
+                                )
+                            }
                         }
                     }
                 }
@@ -432,13 +468,15 @@ fun TaskDetailScreen(
                             text = "Materi Terkait (${taskWithDetails.materials.size})",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
-                        TextButton(onClick = { showLinkMaterialDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Link,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(" Lampirkan")
+                        if (!isReadOnly) {
+                            TextButton(onClick = { showLinkMaterialDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Link,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(" Lampirkan")
+                            }
                         }
                     }
 
@@ -478,15 +516,17 @@ fun TaskDetailScreen(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onUnlinkMaterial(task.id, mat.id) },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.LinkOff,
-                                        contentDescription = "Lepas tautan materi",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                if (!isReadOnly) {
+                                    IconButton(
+                                        onClick = { onUnlinkMaterial(task.id, mat.id) },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.LinkOff,
+                                            contentDescription = "Lepas tautan materi",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -494,8 +534,9 @@ fun TaskDetailScreen(
                 }
             }
 
-            // Contextual AI Assistant Panel (3 action buttons, always previewed before saving)
-            Card(
+            // Contextual AI Assistant Panel (hidden in read-only archive mode)
+            if (!isReadOnly) {
+                Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
@@ -570,6 +611,7 @@ fun TaskDetailScreen(
                         )
                     }
                 }
+            }
             }
 
             Spacer(modifier = Modifier.height(24.dp))

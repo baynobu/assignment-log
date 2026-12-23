@@ -7,7 +7,7 @@ Aplikasi Android **open-source, ringan, dan *local-first*** untuk mencatat log t
 
 Dibangun dengan **Kotlin + Jetpack Compose (Material 3) + Room** dan **Rust Core tipis (`assignment-core`) via JNI**.
 
-> **Status:** MVP **`v0.1.0`** siap rilis & uji harian (Fase 1–5 selesai; CI, R8 release hardening, dan audit keamanan hijau).
+> **Status:** **`v0.2.0`** — Redesign UI **"Vibrant Calm"** (Light/Dark Mode + Onboarding 1×), **Multi-Semester Aktif & Arsip** (migrasi Room `v1 → v2` zero-data-loss), dan **Widget Layar Utama Android** (*Hari Ini & Deadline Terdekat*) selesai & terverifikasi.
 
 ---
 
@@ -24,28 +24,31 @@ Mencatat tugas kuliah di aplikasi catatan serba-bisa sering terasa berat saat di
 
 ---
 
-## Fitur MVP (`v0.1.0`)
-- [x] **Log Tugas Harian** — Riwayat tugas yang masuk per hari (`assignedDate`), strip prioritas deadline terdekat, filter cepat, dan Quick Add dengan live preview parser deterministik Rust (`(PBL)`, `DL <tanggal>`, tipe tugas, minggu, kode matkul).
-- [x] **Timeline Semester (Minggu 1–17)** — Fokus otomatis ke minggu aktif hari ini, hitung mundur milestone **UTS**, **Presentasi PBL**, dan **UAS**, lengkap dengan tugas, catatan dosen, dan materi per minggu.
+## Fitur Utama (`v0.2.0`)
+- [x] **Desain "Vibrant Calm", Dark/Light Mode & Onboarding 1×** *(baru di `v0.2.0`)* — Palet Indigo–Violet dengan Hero Card prioritas, Bento Grid 2×2 bergradasi yang bisa dilipat & diketuk sebagai filter cepat, kapsul minggu vertikal, Bottom Navigation Bar kustom, kontrol tema eksplisit (`Ikuti Sistem` / `Terang` / `Gelap`) + toggle cepat di beranda, serta Onboarding 1× dengan upgrade guard otomatis bagi pengguna `v0.1.0`.
+- [x] **Multi-Semester Aktif & Arsip (`Semester 6, 7, 8, ...`)** *(baru di `v0.2.0`)* — Pemisahan penuh mata kuliah, tugas, materi, dan milestone per semester (Room DB `v2`, migrasi `MIGRATION_1_2` zero-data-loss), *Semester Switcher* di beranda, **Mode Arsip (hanya-baca)** yang tetap mengizinkan buka PDF & `Copy Markdown`, pembersihan otomatis PDF lokal saat hapus semester, serta isolasi penuh Notifikasi, Share Sheet, dan Widget khusus ke Semester Aktif.
+- [x] **Widget Layar Utama Android (*Hari Ini & Deadline Terdekat*)** *(baru di `v0.2.0`)* — Native `AppWidgetProvider` + Material 3 `RemoteViews` (0 izin baru, 0 dependensi baru), resizable 4–6 baris serasi palet Indigo–Violet Light/Dark + Android 12+ rounded corners, urutan prioritas dari Rust `week_engine`, centang selesai 1 ketuk lewat receiver internal `exported="false"`, tombol `+` langsung ke Quick Add, dan sinkronisasi otomatis.
+- [x] **Log Tugas Harian** — Riwayat tugas yang masuk per hari (`assignedDate`), Hero Card prioritas deadline terdekat, filter cepat, dan Quick Add dengan live preview parser deterministik Rust (`(PBL)`, `DL <tanggal>`, tipe tugas, minggu, kode matkul).
+- [x] **Timeline Semester (Minggu 1–17)** — Kapsul minggu vertikal berfokus otomatis ke minggu aktif hari ini, hitung mundur milestone **UTS**, **Presentasi PBL**, dan **UAS**, lengkap dengan tugas, catatan dosen, dan materi per minggu.
 - [x] **Pemisahan Individu vs Kelompok / PBL** — Tab khusus `Kelompok`, pengelompokan berdasarkan `groupName`, badge `PBL`, dan checklist syarat/sub-tugas.
 - [x] **Catatan / Insight Dosen** — Simpan poin penting perkuliahan langsung menempel di minggu & mata kuliah terkait (termasuk dari Share teks WhatsApp).
 - [x] **Hub Materi (PDF & URL → Markdown)** — Fetch URL HTTPS → Markdown bersih offline di Rust (`html_to_md`) dengan fallback paste manual untuk halaman heavy-JS, salin PDF lokal ke app storage + ekstraksi teks + buka PDF via `FileProvider`, penautan ke tugas, dan tombol **`Copy Markdown`**.
-- [x] **Share Sheet Android (`ACTION_SEND`)** — Terima teks tugas, URL modul web, atau file PDF langsung dari WhatsApp & browser lalu kembali otomatis ke aplikasi asal.
+- [x] **Share Sheet Android (`ACTION_SEND`)** — Terima teks tugas, URL modul web, atau file PDF langsung dari WhatsApp & browser lalu kembali otomatis ke aplikasi asal (otomatis masuk ke Semester Aktif).
 - [x] **Notifikasi Lokal Offline** — Pengingat bertingkat H-3/H-1/H-0, daily morning digest, dan pengingat mingguan tugas tanpa deadline via `AlarmManager` (fallback aman Android 12+ `SCHEDULE_EXACT_ALARM`) + `BootReceiver` tahan restart.
 - [x] **Asisten AI Kontekstual (BYOK)** — Abstraksi `AiProvider` (`GeminiProvider` Free Tier default + `OllamaProvider` lokal), enkripsi key di **AndroidKeyStore AES-256-GCM**, 3 aksi kontekstual (*Ekstrak Tugas & Syarat*, *Pecah Jadi Langkah Kerja*, *Mulai dari Mana?*) yang selalu melewati **Modal Preview Draft** sebelum disimpan ke Room DB.
 
 ---
 
 ## Cuplikan Layar & Alur Demo
-*(Tambahkan tangkapan layar asli dari HP Android fisik di folder `docs/assets/` sebelum publikasi rilis GitHub `v0.1.0`.)*
+*(Tambahkan tangkapan layar asli dari HP Android fisik di folder `docs/assets/` untuk dokumentasi rilis GitHub.)*
 
 | Layar | Fokus yang Ditampilkan | Lokasi Aset (Opsional) |
 | :--- | :--- | :--- |
-| **Tab `Log` & Quick Add** | Strip prioritas deadline + live preview parser `(PBL)` / `DL` | `docs/assets/01-log-quickadd.png` |
-| **Tab `Minggu` (1–17)** | Timeline minggu aktif, milestone UTS/PBL/UAS, & Insight Dosen | `docs/assets/02-week-timeline.png` |
+| **Tab `Log` ("Vibrant Calm")** | Hero Card, Bento Grid 2×2 filter, Semester Switcher, & Dark/Light Mode | `docs/assets/01-log-quickadd.png` |
+| **Tab `Minggu` (1–17)** | Kapsul minggu vertikal, milestone UTS/PBL/UAS, & Insight Dosen | `docs/assets/02-week-timeline.png` |
 | **Tab `Kelompok` (PBL)** | Pengelompokan proyek PBL & progres checklist | `docs/assets/03-group-pbl.png` |
 | **Viewer Materi & Markdown** | Render Markdown offline, tombol `Copy Markdown`, & ekstrak AI | `docs/assets/04-material-viewer.png` |
-| **Share WA → Markdown → AI** | GIF singkat alur Share dari WhatsApp sampai Preview Draft AI | `docs/assets/05-share-ai-flow.gif` |
+| **Widget Layar Utama & Share** | Widget 4×2 Indigo–Violet (centang 1 ketuk / `+`) & alur Share WA | `docs/assets/05-widget-share-flow.png` |
 
 ---
 
@@ -72,9 +75,9 @@ Mencatat tugas kuliah di aplikasi catatan serba-bisa sering terasa berat saat di
 **Kenapa pakai Rust hanya di bagian ini?**  
 CRUD database lokal di Room/Kotlin sudah sangat cepat dan idiomatis. Rust dipilih khusus untuk logika pemrosesan murni yang deterministik, bebas *panic* (`#![deny(clippy::unwrap_used, clippy::expect_used)]`), `#![forbid(unsafe_code)]` di seluruh modul logika, dan teruji instan via `cargo test`.
 
-### Profil Ukuran Build (`v0.1.0`)
-- **Debug APK (unminified):** `28.74 MB`
-- **Release APK (R8 minify + resource shrink + 3 ABI Rust `lto`/`opt-level="s"`/`strip`):** **`9.03 MB`** *(~68,6% lebih kecil)*
+### Profil Ukuran Build (`v0.2.0`)
+- **Debug APK (unminified):** `28.27 MB`
+- **Release APK (R8 minify + resource shrink + 3 ABI Rust `lto`/`opt-level="s"`/`strip`):** **`9.13 MB`** *(0 dependensi baru & 0 izin baru sejak `v0.1.0`)*
 - **Rust `.so` per ABI:** `arm64-v8a` `577.7 KB` · `armeabi-v7a` `390.1 KB` · `x86_64` `639.2 KB`
 
 ---
@@ -109,6 +112,7 @@ Karena `usesCleartextTraffic="false"` aktif secara global demi keamanan, koneksi
 - **Enkripsi lokal:** `gemini_api_key` dienkripsi memakai **AndroidKeyStore AES-256-GCM** dan dikirim lewat header `x-goog-api-key` (bukan query string URL).
 - **Backup & jaringan ketat:** `android:allowBackup="false"`, `data_extraction_rules.xml` & `backup_rules.xml` mengecualikan seluruh domain data, `android:usesCleartextTraffic="false"`, serta `WebModuleFetcher` memblokir `http://`.
 - **Tanpa telemetry / iklan / Firebase:** Data hanya hidup di SQLite lokal perangkat. Data hanya keluar jika pengguna sendiri menekan tombol fetch URL modul atau aksi AI.
+- **Isolasi broadcast & migrasi aman:** `WidgetActionReceiver` & `ReminderReceiver` berstatus `android:exported="false"` (anti-spoofing), serta migrasi Room `v1 → v2` dilakukan secara eksplisit tanpa `fallbackToDestructiveMigration`.
 - **Konfirmasi eksplisit untuk output AI:** AI tidak pernah menimpa Room DB secara diam-diam; seluruh saran selalu melewati **Modal Preview Draft**.
 
 ---
@@ -125,7 +129,8 @@ assignment-log/
 │   ├── 01-product-spec.md    # Spec produk, MVP, dan daftar Not Doing
 │   ├── 02-architecture.md    # Skema DB, kontrak JNI Rust, AI BYOK
 │   ├── 03-ui-wireflow.md     # Alur layar & spesifikasi Material 3
-│   └── 04-roadmap.md         # Roadmap 6 fase menuju rilis v0.1.0
+│   ├── 04-roadmap.md         # Roadmap 6 fase menuju rilis v0.1.0 & v0.2.0
+│   └── 05-v0.2-spec.md       # Spesifikasi UI Vibrant Calm, Multi-Semester, & Widget v0.2.0
 ├── rust/                     # Cargo workspace, Cargo.lock & crate assignment-core
 └── android/                  # Proyek Android Kotlin + Compose + Room
 ```
@@ -187,10 +192,10 @@ cd android
    & "$bt\apksigner.bat" sign `
      --ks "$env:USERPROFILE\.android-keys\assignment-log-release.jks" `
      --ks-key-alias assignment-log `
-     --out "$env:USERPROFILE\Downloads\assignment-log-v0.1.0-release.apk" `
+     --out "$env:USERPROFILE\Downloads\assignment-log-v0.2.0-release.apk" `
      "android\app\build\outputs\apk\release\app-release-unsigned.apk"
 
-   & "$bt\apksigner.bat" verify --verbose "$env:USERPROFILE\Downloads\assignment-log-v0.1.0-release.apk"
+   & "$bt\apksigner.bat" verify --verbose "$env:USERPROFILE\Downloads\assignment-log-v0.2.0-release.apk"
    ```
 
 ---

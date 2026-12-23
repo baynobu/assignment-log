@@ -110,6 +110,12 @@ jobs:
           grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
           grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
           grep -q '<base-config cleartextTrafficPermitted="false"' android/app/src/main/res/xml/network_security_config.xml
+          grep -A2 'android:name=".widget.WidgetActionReceiver"' android/app/src/main/AndroidManifest.xml | grep -q 'android:exported="false"'
+          grep -A2 'android:name=".notifications.ReminderReceiver"' android/app/src/main/AndroidManifest.xml | grep -q 'android:exported="false"'
+          if grep -rn 'fallbackToDestructiveMigration' android/app/src/main/; then
+            echo "ERROR: fallbackToDestructiveMigration is forbidden (must use explicit zero-data-loss Room migrations)!"
+            exit 1
+          fi
 
       - name: Verify Rust logic modules enforce forbid(unsafe_code)
         run: |

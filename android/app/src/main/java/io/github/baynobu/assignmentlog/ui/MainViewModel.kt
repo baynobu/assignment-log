@@ -28,21 +28,30 @@ import io.github.baynobu.assignmentlog.core.UrgencyRequestDto
 import io.github.baynobu.assignmentlog.core.WeekPlanRequestDto
 import io.github.baynobu.assignmentlog.core.WeekPlanResponseDto
 import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.data.db.AssignmentDatabase
 import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.MilestoneEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterSummaryRow
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.data.prefs.SecureKeyStore
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -56,8 +65,73 @@ enum class AppTab {
 enum class LogFilter {
     ALL,
     ACTIVE,
+    URGENT,
     INDIVIDUAL,
     GROUP_PBL,
+    DONE,
+}
+
+data class LogSummaryCounts(
+    val doneCount: Int = 0,
+    val urgentCount: Int = 0,
+    val groupActiveCount: Int = 0,
+    val activeCount: Int = 0,
+    val unscheduledActiveCount: Int = 0,
+)
+
+fun isUrgentLevel(level: UrgencyLevel?): Boolean =
+    level == UrgencyLevel.OVERDUE ||
+        level == UrgencyLevel.DUE_TODAY ||
+        level == UrgencyLevel.DUE_SOON
+
+fun computeLogSummaryCounts(
+    tasks: List<TaskWithDetails>,
+    urgencyByTaskId: Map<Long, TaskUrgencyScoreDto>,
+): LogSummaryCounts {
+    var doneCount = 0
+    var urgentCount = 0
+    var groupActiveCount = 0
+    var activeCount = 0
+    var unscheduledActiveCount = 0
+
+    for (item in tasks) {
+        val task = item.task
+        if (task.isDone) {
+            doneCount += 1
+        } else {
+            activeCount += 1
+            if (isUrgentLevel(urgencyByTaskId[task.id]?.level)) {
+                urgentCount += 1
+            }
+            if (task.workMode == WorkMode.GROUP_PBL) {
+                groupActiveCount += 1
+            }
+            if (task.deadlineEpochMs == null) {
+                unscheduledActiveCount += 1
+            }
+        }
+    }
+
+    return LogSummaryCounts(
+        doneCount = doneCount,
+        urgentCount = urgentCount,
+        groupActiveCount = groupActiveCount,
+        activeCount = activeCount,
+        unscheduledActiveCount = unscheduledActiveCount,
+    )
+}
+
+fun matchesLogFilter(
+    item: TaskWithDetails,
+    filter: LogFilter,
+    urgencyLevel: UrgencyLevel?,
+): Boolean = when (filter) {
+    LogFilter.ALL -> true
+    LogFilter.ACTIVE -> !item.task.isDone
+    LogFilter.URGENT -> !item.task.isDone && isUrgentLevel(urgencyLevel)
+    LogFilter.INDIVIDUAL -> item.task.workMode == WorkMode.INDIVIDUAL
+    LogFilter.GROUP_PBL -> item.task.workMode == WorkMode.GROUP_PBL
+    LogFilter.DONE -> item.task.isDone
 }
 
 sealed interface AiConnectionTestState {
@@ -110,7 +184,37 @@ data class AiActionUiState(
     val pendingPreview: AiPreviewDraft? = null,
 )
 
+fun resolveViewedSemester(
+    summaries: List<SemesterSummaryRow>,
+    activeSemester: SemesterEntity?,
+    requestedViewedSemesterId: Long?,
+): SemesterEntity? {
+    if (requestedViewedSemesterId != null) {
+        val matched = summaries.firstOrNull { it.semester.id == requestedViewedSemesterId }?.semester
+        if (matched != null) return matched
+    }
+    return activeSemester
+        ?: summaries.firstOrNull { it.semester.isActive }?.semester
+        ?: summaries.firstOrNull()?.semester
+}
+
+fun isReadOnlyArchiveMode(
+    activeSemester: SemesterEntity?,
+    viewedSemester: SemesterEntity?,
+): Boolean {
+    if (viewedSemester == null) return false
+    if (viewedSemester.isArchived) return true
+    return activeSemester != null && viewedSemester.id != activeSemester.id
+}
+
 data class AppUiState(
+    val isLoaded: Boolean = false,
+    val shouldShowOnboarding: Boolean = false,
+    val isManualOnboardingPreview: Boolean = false,
+    val activeSemester: SemesterEntity? = null,
+    val viewedSemester: SemesterEntity? = null,
+    val semesterSummaries: List<SemesterSummaryRow> = emptyList(),
+    val isViewingArchive: Boolean = false,
     val semesterConfig: SemesterConfig = SemesterConfig(),
     val todayIso: String = DateFormatters.todayIso(),
     val weekPlan: WeekPlanResponseDto? = null,
@@ -121,29 +225,44 @@ data class AppUiState(
     val materials: List<MaterialEntity> = emptyList(),
     val urgencyByTaskId: Map<Long, TaskUrgencyScoreDto> = emptyMap(),
     val priorityTasks: List<TaskWithDetails> = emptyList(),
+    val summaryCounts: LogSummaryCounts = LogSummaryCounts(),
     val selectedFilter: LogFilter = LogFilter.ALL,
     val selectedWeek: Int = 1,
     val isNativeRustReady: Boolean = RustCoreBridge.isNativeReady(),
     val geminiApiKeyMasked: String? = null,
 )
 
-private data class DataSnapshot(
-    val config: SemesterConfig,
+private data class SemesterContext(
+    val active: SemesterEntity?,
+    val viewed: SemesterEntity?,
+    val summaries: List<SemesterSummaryRow>,
+)
+
+private data class ScopedSemesterData(
     val courses: List<CourseEntity>,
     val milestones: List<MilestoneEntity>,
     val tasks: List<TaskWithDetails>,
     val materials: List<MaterialEntity>,
 )
 
+private data class DataSnapshot(
+    val config: SemesterConfig,
+    val semesterContext: SemesterContext,
+    val scoped: ScopedSemesterData,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
     private val repository: AssignmentRepository,
     private val secureKeyStore: SecureKeyStore,
     private val aiService: AiAssistantService,
 ) : ViewModel() {
 
+    private val requestedViewedSemesterId = MutableStateFlow<Long?>(null)
     private val selectedFilter = MutableStateFlow(LogFilter.ALL)
     private val userSelectedWeek = MutableStateFlow<Int?>(null)
     private val geminiKeyMasked = MutableStateFlow(secureKeyStore.maskedGeminiApiKey())
+    private val manualOnboardingOpen = MutableStateFlow(false)
 
     private val _aiTestState = MutableStateFlow<AiConnectionTestState>(AiConnectionTestState.Idle)
     val aiTestState: StateFlow<AiConnectionTestState> = _aiTestState.asStateFlow()
@@ -151,19 +270,50 @@ class MainViewModel(
     private val _aiActionState = MutableStateFlow(AiActionUiState())
     val aiActionState: StateFlow<AiActionUiState> = _aiActionState.asStateFlow()
 
+    private val semesterContextFlow = combine(
+        repository.allSemesterSummaries,
+        repository.activeSemester,
+        requestedViewedSemesterId,
+    ) { summaries, active, requestedId ->
+        val resolvedActive = active
+            ?: summaries.firstOrNull { it.semester.isActive }?.semester
+            ?: summaries.firstOrNull()?.semester
+        val viewed = resolveViewedSemester(summaries, resolvedActive, requestedId)
+        SemesterContext(
+            active = resolvedActive,
+            viewed = viewed,
+            summaries = summaries,
+        )
+    }
+
+    private val scopedDataFlow = semesterContextFlow
+        .map { it.viewed?.id ?: AssignmentDatabase.DEFAULT_SEMESTER_ID }
+        .distinctUntilChanged()
+        .flatMapLatest { semesterId ->
+            combine(
+                repository.observeAllCourses(semesterId),
+                repository.observeMilestones(semesterId),
+                repository.observeAllTasks(semesterId),
+                repository.observeAllMaterials(semesterId),
+            ) { courses, milestones, tasks, materials ->
+                ScopedSemesterData(
+                    courses = courses,
+                    milestones = milestones,
+                    tasks = tasks,
+                    materials = materials,
+                )
+            }
+        }
+
     private val dataSnapshot = combine(
         repository.semesterConfig,
-        repository.allCourses,
-        repository.milestones,
-        repository.allTasks,
-        repository.allMaterials,
-    ) { config, courses, milestones, tasks, materials ->
+        semesterContextFlow,
+        scopedDataFlow,
+    ) { config, semesterContext, scoped ->
         DataSnapshot(
             config = config,
-            courses = courses,
-            milestones = milestones,
-            tasks = tasks,
-            materials = materials,
+            semesterContext = semesterContext,
+            scoped = scoped,
         )
     }
 
@@ -172,15 +322,21 @@ class MainViewModel(
         selectedFilter,
         userSelectedWeek,
         geminiKeyMasked,
-    ) { data, filter, chosenWeek, maskedKey ->
+        manualOnboardingOpen,
+    ) { data, filter, chosenWeek, maskedKey, manualOnboarding ->
+        val activeSemester = data.semesterContext.active
+        val viewedSemester = data.semesterContext.viewed
+        val effectiveConfig = viewedSemester?.let { data.config.withSemester(it) } ?: data.config
+        val isViewingArchive = isReadOnlyArchiveMode(activeSemester, viewedSemester)
+
         val todayIso = DateFormatters.todayIso()
         val weekPlan = RustCoreBridge.computeWeekPlan(
             WeekPlanRequestDto(
-                semesterStartIso = data.config.semesterStartIso,
+                semesterStartIso = effectiveConfig.semesterStartIso,
                 todayIso = todayIso,
-                totalWeeks = data.config.totalWeeks,
-                milestones = data.milestones
-                    .filter { it.weekNumber in 1..data.config.totalWeeks }
+                totalWeeks = effectiveConfig.totalWeeks,
+                milestones = data.scoped.milestones
+                    .filter { it.weekNumber in 1..effectiveConfig.totalWeeks }
                     .map { MilestoneInputDto(week = it.weekNumber, label = it.label, kind = it.kind) },
             )
         ).getOrNull()
@@ -190,7 +346,7 @@ class MainViewModel(
                 nowEpochMs = System.currentTimeMillis(),
                 currentWeek = weekPlan?.currentWeek,
                 timezoneOffsetMinutes = DateFormatters.currentTzOffsetMinutes(),
-                tasks = data.tasks.map { item ->
+                tasks = data.scoped.tasks.map { item ->
                     TaskUrgencyInputDto(
                         id = item.task.id,
                         workMode = item.task.workMode,
@@ -203,31 +359,42 @@ class MainViewModel(
         ).getOrDefault(emptyList())
 
         val urgencyMap = urgencyList.associateBy { it.taskId }
-        val priorityTasks = data.tasks
+        val priorityTasks = data.scoped.tasks
             .filter { item ->
-                val level = urgencyMap[item.task.id]?.level
-                !item.task.isDone && (
-                    level == UrgencyLevel.OVERDUE ||
-                        level == UrgencyLevel.DUE_TODAY ||
-                        level == UrgencyLevel.DUE_SOON
-                    )
+                !item.task.isDone && isUrgentLevel(urgencyMap[item.task.id]?.level)
             }
             .sortedByDescending { urgencyMap[it.task.id]?.score ?: 0 }
 
         val effectiveWeek = (chosenWeek ?: weekPlan?.focusWeek ?: 1)
-            .coerceIn(1, data.config.totalWeeks)
+            .coerceIn(1, effectiveConfig.totalWeeks)
+
+        val hasExistingData = data.semesterContext.summaries.any {
+            it.totalTasks > 0 || it.courseCount > 0 || it.materialCount > 0
+        } || data.scoped.tasks.isNotEmpty() ||
+            data.scoped.courses.isNotEmpty() ||
+            data.scoped.materials.isNotEmpty()
+        val shouldShowOnboarding = manualOnboarding ||
+            (!data.config.onboardingCompleted && !hasExistingData)
 
         AppUiState(
-            semesterConfig = data.config,
+            isLoaded = true,
+            shouldShowOnboarding = shouldShowOnboarding,
+            isManualOnboardingPreview = manualOnboarding,
+            activeSemester = activeSemester,
+            viewedSemester = viewedSemester,
+            semesterSummaries = data.semesterContext.summaries,
+            isViewingArchive = isViewingArchive,
+            semesterConfig = effectiveConfig,
             todayIso = todayIso,
             weekPlan = weekPlan,
-            activeCourses = data.courses.filter { !it.isArchived },
-            allCourses = data.courses,
-            milestones = data.milestones,
-            tasks = data.tasks,
-            materials = data.materials,
+            activeCourses = data.scoped.courses.filter { !it.isArchived },
+            allCourses = data.scoped.courses,
+            milestones = data.scoped.milestones,
+            tasks = data.scoped.tasks,
+            materials = data.scoped.materials,
             urgencyByTaskId = urgencyMap,
             priorityTasks = priorityTasks,
+            summaryCounts = computeLogSummaryCounts(data.scoped.tasks, urgencyMap),
             selectedFilter = filter,
             selectedWeek = effectiveWeek,
             isNativeRustReady = RustCoreBridge.isNativeReady(),
@@ -236,13 +403,170 @@ class MainViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AppUiState(geminiApiKeyMasked = secureKeyStore.maskedGeminiApiKey()),
+        initialValue = AppUiState(
+            isLoaded = false,
+            geminiApiKeyMasked = secureKeyStore.maskedGeminiApiKey(),
+        ),
     )
 
     init {
         viewModelScope.launch {
-            repository.ensureDefaultMilestonesSeeded()
+            repository.ensureSemestersInitialized()
+            val config = repository.semesterConfig.first()
+            if (!config.onboardingCompleted && repository.hasAnyDataAcrossAllSemesters()) {
+                repository.setOnboardingCompleted(true)
+            }
         }
+    }
+
+    private fun editableSemesterIdOrNull(): Long? {
+        val state = uiState.value
+        if (state.isViewingArchive) return null
+        return state.viewedSemester?.id
+            ?: state.activeSemester?.id
+            ?: AssignmentDatabase.DEFAULT_SEMESTER_ID
+    }
+
+    fun selectViewedSemester(semesterId: Long) {
+        val activeId = uiState.value.activeSemester?.id
+        requestedViewedSemesterId.value = if (semesterId == activeId) null else semesterId
+        userSelectedWeek.value = null
+        selectedFilter.value = LogFilter.ALL
+    }
+
+    fun returnToActiveSemester() {
+        requestedViewedSemesterId.value = null
+        userSelectedWeek.value = null
+        selectedFilter.value = LogFilter.ALL
+    }
+
+    fun focusSemesterForTask(taskId: Long) {
+        viewModelScope.launch {
+            val taskSemesterId = repository.getTaskSemesterId(taskId) ?: return@launch
+            val currentViewedId = uiState.value.viewedSemester?.id
+            if (currentViewedId != taskSemesterId) {
+                val activeId = uiState.value.activeSemester?.id
+                requestedViewedSemesterId.value = if (taskSemesterId == activeId) null else taskSemesterId
+                userSelectedWeek.value = null
+                selectedFilter.value = LogFilter.ALL
+            }
+        }
+    }
+
+    fun createSemester(
+        name: String,
+        startDateIso: String,
+        totalWeeks: Int,
+        setActive: Boolean = true,
+        archivePreviousActive: Boolean = true,
+        seedDefaultMilestones: Boolean = true,
+    ) {
+        if (name.isBlank() || !DateFormatters.isValidIsoDate(startDateIso) || totalWeeks !in 1..52) return
+        viewModelScope.launch {
+            repository.createSemester(
+                name = name,
+                startDateIso = startDateIso,
+                totalWeeks = totalWeeks,
+                setActive = setActive,
+                archivePreviousActive = archivePreviousActive,
+                seedDefaultMilestones = seedDefaultMilestones,
+            )
+            if (setActive) {
+                requestedViewedSemesterId.value = null
+                userSelectedWeek.value = null
+                selectedFilter.value = LogFilter.ALL
+            }
+        }
+    }
+
+    fun updateSemester(semester: SemesterEntity) {
+        if (semester.name.isBlank() || !DateFormatters.isValidIsoDate(semester.startDateIso)) return
+        viewModelScope.launch {
+            repository.updateSemester(semester)
+        }
+    }
+
+    fun setActiveSemester(semesterId: Long) {
+        viewModelScope.launch {
+            val ok = repository.setActiveSemester(semesterId)
+            if (ok) {
+                requestedViewedSemesterId.value = null
+                userSelectedWeek.value = null
+                selectedFilter.value = LogFilter.ALL
+            }
+        }
+    }
+
+    fun archiveSemester(semesterId: Long) {
+        viewModelScope.launch {
+            val ok = repository.archiveSemester(semesterId)
+            if (ok && requestedViewedSemesterId.value == null) {
+                // Keep viewing the newly promoted active semester cleanly
+                userSelectedWeek.value = null
+                selectedFilter.value = LogFilter.ALL
+            }
+        }
+    }
+
+    fun deleteSemester(semesterId: Long) {
+        viewModelScope.launch {
+            val ok = repository.deleteSemester(semesterId)
+            if (ok && requestedViewedSemesterId.value == semesterId) {
+                requestedViewedSemesterId.value = null
+                userSelectedWeek.value = null
+                selectedFilter.value = LogFilter.ALL
+            }
+        }
+    }
+
+    fun updateThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            repository.updateThemeMode(mode)
+        }
+    }
+
+    fun toggleQuickDarkLight(currentlyDark: Boolean) {
+        updateThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
+    }
+
+    fun setBentoExpanded(expanded: Boolean) {
+        viewModelScope.launch {
+            repository.setBentoExpanded(expanded)
+        }
+    }
+
+    fun completeOnboarding(
+        semesterLabel: String? = null,
+        semesterStartIso: String? = null,
+        totalWeeks: Int? = null,
+    ) {
+        manualOnboardingOpen.value = false
+        viewModelScope.launch {
+            if (!semesterLabel.isNullOrBlank() &&
+                !semesterStartIso.isNullOrBlank() &&
+                DateFormatters.isValidIsoDate(semesterStartIso) &&
+                totalWeeks != null &&
+                totalWeeks in 1..52
+            ) {
+                val active = repository.getActiveSemesterSnapshot()
+                repository.updateSemester(
+                    active.copy(
+                        name = semesterLabel.trim(),
+                        startDateIso = semesterStartIso.trim(),
+                        totalWeeks = totalWeeks,
+                    )
+                )
+            }
+            repository.setOnboardingCompleted(true)
+        }
+    }
+
+    fun reopenOnboarding() {
+        manualOnboardingOpen.value = true
+    }
+
+    fun dismissManualOnboarding() {
+        manualOnboardingOpen.value = false
     }
 
     fun setFilter(filter: LogFilter) {
@@ -279,8 +603,10 @@ class MainViewModel(
         taskType: TaskType,
     ) {
         if (title.isBlank()) return
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
             repository.createTask(
+                semesterId = semesterId,
                 title = title,
                 notes = notes,
                 courseId = courseId,
@@ -295,47 +621,58 @@ class MainViewModel(
     }
 
     fun updateTask(task: TaskEntity) {
-        if (task.title.isBlank()) return
+        if (task.title.isBlank() || uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.updateTask(task)
         }
     }
 
     fun toggleTaskDone(taskId: Long, isDone: Boolean) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.toggleTaskDone(taskId, isDone)
         }
     }
 
     fun deleteTask(taskId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.deleteTask(taskId)
         }
     }
 
     fun addChecklistItem(taskId: Long, text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank() || uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.addChecklistItem(taskId, text, ChecklistSource.MANUAL)
         }
     }
 
     fun toggleChecklistItem(itemId: Long, isDone: Boolean) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.toggleChecklistItem(itemId, isDone)
         }
     }
 
     fun deleteChecklistItem(itemId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.deleteChecklistItem(itemId)
         }
     }
 
     fun updateSemesterConfig(label: String, startIso: String, totalWeeks: Int) {
-        if (!DateFormatters.isValidIsoDate(startIso)) return
+        if (label.isBlank() || !DateFormatters.isValidIsoDate(startIso) || totalWeeks !in 1..52) return
         viewModelScope.launch {
-            repository.updateSemesterConfig(label, startIso, totalWeeks)
+            val target = uiState.value.viewedSemester ?: repository.getActiveSemesterSnapshot()
+            repository.updateSemester(
+                target.copy(
+                    name = label.trim(),
+                    startDateIso = startIso.trim(),
+                    totalWeeks = totalWeeks,
+                )
+            )
         }
     }
 
@@ -610,8 +947,10 @@ class MainViewModel(
         onCreated: (Long) -> Unit = {},
     ) {
         if (title.isBlank()) return
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
             val id = repository.createTaskFromAiDraft(
+                semesterId = semesterId,
                 title = title,
                 notes = notes,
                 courseId = courseId,
@@ -635,6 +974,10 @@ class MainViewModel(
         source: ChecklistSource,
         suggestedDeadlineIso: String? = null,
     ) {
+        if (uiState.value.isViewingArchive) {
+            _aiActionState.value = AiActionUiState()
+            return
+        }
         viewModelScope.launch {
             if (selectedItems.isNotEmpty()) {
                 repository.addChecklistItems(taskId, selectedItems, source)
@@ -654,7 +997,7 @@ class MainViewModel(
     }
 
     fun appendStartGuideToTaskNotes(taskId: Long, guideText: String) {
-        if (guideText.isBlank()) {
+        if (guideText.isBlank() || uiState.value.isViewingArchive) {
             _aiActionState.value = AiActionUiState()
             return
         }
@@ -728,12 +1071,20 @@ class MainViewModel(
 
     fun saveCourse(id: Long = 0, name: String, shortCode: String, colorHex: String) {
         if (name.isBlank() || shortCode.isBlank()) return
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
-            repository.saveCourse(id = id, name = name, shortCode = shortCode, colorHex = colorHex)
+            repository.saveCourse(
+                semesterId = semesterId,
+                id = id,
+                name = name,
+                shortCode = shortCode,
+                colorHex = colorHex,
+            )
         }
     }
 
     fun setCourseArchived(courseId: Long, archived: Boolean) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.setCourseArchived(courseId, archived)
         }
@@ -741,12 +1092,19 @@ class MainViewModel(
 
     fun saveMilestone(weekNumber: Int, label: String, kind: MilestoneKind) {
         if (label.isBlank()) return
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
-            repository.saveMilestone(weekNumber = weekNumber, label = label, kind = kind)
+            repository.saveMilestone(
+                semesterId = semesterId,
+                weekNumber = weekNumber,
+                label = label,
+                kind = kind,
+            )
         }
     }
 
     fun deleteMilestone(milestoneId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.deleteMilestone(milestoneId)
         }
@@ -754,8 +1112,10 @@ class MainViewModel(
 
     fun addLecturerInsight(title: String, content: String, weekNumber: Int, courseId: Long?) {
         if (title.isBlank() && content.isBlank()) return
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
             repository.addLecturerInsight(
+                semesterId = semesterId,
                 title = title.ifBlank { content.take(40) },
                 content = content,
                 weekNumber = weekNumber,
@@ -774,8 +1134,10 @@ class MainViewModel(
         markdownContent: String = "",
         linkToTaskId: Long? = null,
     ) {
+        val semesterId = editableSemesterIdOrNull() ?: return
         viewModelScope.launch {
             repository.saveMaterial(
+                semesterId = semesterId,
                 title = title,
                 courseId = courseId,
                 weekNumber = weekNumber,
@@ -789,24 +1151,28 @@ class MainViewModel(
     }
 
     fun updateMaterial(material: MaterialEntity) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.updateMaterial(material)
         }
     }
 
     fun linkTaskMaterial(taskId: Long, materialId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.linkTaskMaterial(taskId, materialId)
         }
     }
 
     fun unlinkTaskMaterial(taskId: Long, materialId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             repository.unlinkTaskMaterial(taskId, materialId)
         }
     }
 
     fun deleteMaterial(materialId: Long) {
+        if (uiState.value.isViewingArchive) return
         viewModelScope.launch {
             val deleted = repository.deleteMaterial(materialId)
             PdfStorageAndExtractor.deleteLocalPdfIfExists(deleted?.localFilePath)

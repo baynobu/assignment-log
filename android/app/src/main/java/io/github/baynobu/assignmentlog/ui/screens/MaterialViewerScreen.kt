@@ -57,6 +57,7 @@ import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.CourseBadge
 import io.github.baynobu.assignmentlog.ui.components.MarkdownContentView
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
@@ -68,6 +69,10 @@ fun MaterialViewerScreen(
     material: MaterialEntity,
     course: CourseEntity?,
     tasks: List<TaskWithDetails>,
+    isReadOnly: Boolean = false,
+    semesterName: String = "",
+    activeSemesterName: String? = null,
+    onReturnToActiveSemester: () -> Unit = {},
     onBack: () -> Unit,
     onUpdateMaterial: (MaterialEntity) -> Unit,
     onDeleteMaterial: (Long) -> Unit,
@@ -100,18 +105,20 @@ fun MaterialViewerScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showEditDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit atau tempel Markdown",
-                        )
-                    }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Hapus materi",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
+                    if (!isReadOnly) {
+                        IconButton(onClick = { showEditDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit atau tempel Markdown",
+                            )
+                        }
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Hapus materi",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 },
             )
@@ -125,6 +132,17 @@ fun MaterialViewerScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (isReadOnly) {
+                ArchiveModeBanner(
+                    semesterName = semesterName,
+                    activeSemesterName = activeSemesterName,
+                    onReturnToActive = {
+                        onReturnToActiveSemester()
+                        onBack()
+                    },
+                )
+            }
+
             Text(
                 text = material.title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -202,22 +220,24 @@ fun MaterialViewerScreen(
                     }
                 }
 
-                OutlinedButton(onClick = { onExtractTaskWithAi(material) }) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(" Ekstrak Tugas (AI)")
-                }
+                if (!isReadOnly) {
+                    OutlinedButton(onClick = { onExtractTaskWithAi(material) }) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(" Ekstrak Tugas (AI)")
+                    }
 
-                OutlinedButton(onClick = { showLinkDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Link,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(" Kaitkan ke Tugas")
+                    OutlinedButton(onClick = { showLinkDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(" Kaitkan ke Tugas")
+                    }
                 }
             }
 

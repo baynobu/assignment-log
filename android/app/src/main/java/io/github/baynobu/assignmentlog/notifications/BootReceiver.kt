@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import io.github.baynobu.assignmentlog.widget.TodayDeadlineWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,7 +28,10 @@ class BootReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                AlarmScheduler.rescheduleAll(appContext)
+                runCatching {
+                    AlarmScheduler.rescheduleAll(appContext)
+                    TodayDeadlineWidgetUpdater.updateAll(appContext)
+                }
             } finally {
                 pendingResult.finish()
             }
