@@ -33,9 +33,13 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -75,10 +79,12 @@ import io.github.baynobu.assignmentlog.BuildConfig
 import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.ai.RECOMMENDED_GEMINI_MODELS
 import io.github.baynobu.assignmentlog.core.MilestoneKind
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
 import io.github.baynobu.assignmentlog.ui.AiConnectionTestState
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.theme.PresetCourseColors
+import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 import io.github.baynobu.assignmentlog.ui.theme.parseCourseColor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 
@@ -90,6 +96,9 @@ fun SettingsScreen(
     state: AppUiState,
     aiTestState: AiConnectionTestState,
     onBack: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleBentoExpanded: (Boolean) -> Unit,
+    onReopenOnboarding: () -> Unit,
     onSaveSemester: (label: String, startIso: String, totalWeeks: Int) -> Unit,
     onSaveNotificationSettings: (
         digestEnabled: Boolean,
@@ -120,6 +129,7 @@ fun SettingsScreen(
     onDeleteMilestone: (Long) -> Unit,
 ) {
     val context = LocalContext.current
+    val extended = extendedColors()
     var notifStatusRefreshTick by remember { mutableIntStateOf(0) }
     val notifStatus = remember(notifStatusRefreshTick, state.tasks.size, state.semesterConfig) {
         AlarmScheduler.getNotificationStatus(context)
@@ -209,12 +219,91 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Appearance & Theme section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extended.cardBorder),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Palette,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Tampilan & Tema",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val themeOptions = listOf(
+                            Triple(ThemeMode.SYSTEM, Icons.Outlined.SettingsBrightness, DateFormatters.themeModeLabel(ThemeMode.SYSTEM)),
+                            Triple(ThemeMode.LIGHT, Icons.Outlined.LightMode, DateFormatters.themeModeLabel(ThemeMode.LIGHT)),
+                            Triple(ThemeMode.DARK, Icons.Outlined.DarkMode, DateFormatters.themeModeLabel(ThemeMode.DARK)),
+                        )
+                        themeOptions.forEach { (mode, icon, label) ->
+                            FilterChip(
+                                selected = state.semesterConfig.themeMode == mode,
+                                onClick = { onSelectThemeMode(mode) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ringkasan Bento di Beranda",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Tampilkan 4 kartu ringkasan warna-warni di atas daftar log.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.semesterConfig.bentoExpanded,
+                            onCheckedChange = onToggleBentoExpanded,
+                        )
+                    }
+
+                    OutlinedButton(onClick = onReopenOnboarding) {
+                        Text("Lihat Layar Sambutan (Onboarding)")
+                    }
+                }
+            }
+
             // Semester configuration
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -269,9 +358,9 @@ fun SettingsScreen(
             // Courses section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -352,9 +441,9 @@ fun SettingsScreen(
             // Milestones section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -406,9 +495,9 @@ fun SettingsScreen(
             // Offline Notifications section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -591,9 +680,9 @@ fun SettingsScreen(
             // AI Provider (BYOK) section
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -905,9 +994,11 @@ fun SettingsScreen(
             // Tentang & Open Source
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 ),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),

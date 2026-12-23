@@ -1,5 +1,6 @@
 package io.github.baynobu.assignmentlog.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.components.TaskCard
+import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 
 @Composable
 fun GroupPblScreen(
@@ -35,6 +37,7 @@ fun GroupPblScreen(
     onQuickAddGroupTask: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val extended = extendedColors()
     val groupTasks = state.tasks.filter { it.task.workMode == WorkMode.GROUP_PBL }
     val grouped = groupTasks.groupBy {
         it.task.groupName?.trim()?.takeIf { name -> name.isNotEmpty() } ?: "Proyek Kelompok Lainnya"
@@ -73,8 +76,9 @@ fun GroupPblScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, extended.cardBorder),
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),

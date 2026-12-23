@@ -18,6 +18,17 @@ private val Context.assignmentPrefsDataStore: DataStore<Preferences> by preferen
     name = "assignment_prefs"
 )
 
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    companion object {
+        fun fromStored(raw: String?): ThemeMode =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: SYSTEM
+    }
+}
+
 data class SemesterConfig(
     val semesterLabel: String = "Semester 6",
     val semesterStartIso: String = "2027-02-08",
@@ -31,6 +42,9 @@ data class SemesterConfig(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val ollamaBaseUrl: String = "",
     val ollamaModel: String = DEFAULT_OLLAMA_MODEL,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val onboardingCompleted: Boolean = false,
+    val bentoExpanded: Boolean = true,
 )
 
 class SemesterPreferencesRepository(private val context: Context) {
@@ -47,6 +61,9 @@ class SemesterPreferencesRepository(private val context: Context) {
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val OLLAMA_BASE_URL = stringPreferencesKey("ollama_base_url")
         val OLLAMA_MODEL = stringPreferencesKey("ollama_model")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val BENTO_EXPANDED = booleanPreferencesKey("bento_expanded")
     }
 
     val semesterConfig: Flow<SemesterConfig> = context.assignmentPrefsDataStore.data.map { prefs ->
@@ -65,6 +82,9 @@ class SemesterPreferencesRepository(private val context: Context) {
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL]?.trim().orEmpty(),
             ollamaModel = prefs[Keys.OLLAMA_MODEL]?.trim()?.ifEmpty { DEFAULT_OLLAMA_MODEL }
                 ?: DEFAULT_OLLAMA_MODEL,
+            themeMode = ThemeMode.fromStored(prefs[Keys.THEME_MODE]),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            bentoExpanded = prefs[Keys.BENTO_EXPANDED] ?: true,
         )
     }
 
@@ -107,6 +127,24 @@ class SemesterPreferencesRepository(private val context: Context) {
             prefs[Keys.GEMINI_MODEL] = geminiModel.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
             prefs[Keys.OLLAMA_BASE_URL] = ollamaBaseUrl.trim()
             prefs[Keys.OLLAMA_MODEL] = ollamaModel.trim().ifEmpty { DEFAULT_OLLAMA_MODEL }
+        }
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setBentoExpanded(expanded: Boolean) {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.BENTO_EXPANDED] = expanded
         }
     }
 }
