@@ -62,6 +62,7 @@ import io.github.baynobu.assignmentlog.network.WebModuleFetcher
 import io.github.baynobu.assignmentlog.pdf.ImportedPdfResult
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.AppUiState
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.CourseBadge
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
 import io.github.baynobu.assignmentlog.ui.theme.extendedColors
@@ -83,6 +84,7 @@ fun MaterialsScreen(
         markdownContent: String,
     ) -> Unit,
     onDeleteMaterial: (Long) -> Unit,
+    onReturnToActiveSemester: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -149,46 +151,58 @@ fun MaterialsScreen(
             }
         }
 
-        // 3 quick-add material actions per 03-ui-wireflow.md
-        item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(onClick = { showWebUrlDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Language,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(" URL Modul")
-                }
-                OutlinedButton(
-                    onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
-                    enabled = !importingPdf,
+        if (state.isViewingArchive) {
+            item {
+                ArchiveModeBanner(
+                    semesterName = state.semesterConfig.semesterLabel,
+                    activeSemesterName = state.activeSemester?.name,
+                    onReturnToActive = onReturnToActiveSemester,
+                )
+            }
+        }
+
+        // 3 quick-add material actions per 03-ui-wireflow.md (hidden in read-only archive mode)
+        if (!state.isViewingArchive) {
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (importingPdf) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Text(" Mengimpor...")
-                    } else {
+                    Button(onClick = { showWebUrlDialog = true }) {
                         Icon(
-                            imageVector = Icons.Outlined.PictureAsPdf,
+                            imageVector = Icons.Outlined.Language,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Text(" Pilih PDF")
+                        Text(" URL Modul")
                     }
-                }
-                OutlinedButton(onClick = { showInsightDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Lightbulb,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(" Insight / Teks")
+                    OutlinedButton(
+                        onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
+                        enabled = !importingPdf,
+                    ) {
+                        if (importingPdf) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(" Mengimpor...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.PictureAsPdf,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(" Pilih PDF")
+                        }
+                    }
+                    OutlinedButton(onClick = { showInsightDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lightbulb,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(" Insight / Teks")
+                    }
                 }
             }
         }
@@ -325,13 +339,15 @@ fun MaterialsScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                            IconButton(onClick = { onDeleteMaterial(material.id) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Hapus materi",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            if (!state.isViewingArchive) {
+                                IconButton(onClick = { onDeleteMaterial(material.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Hapus materi",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Card
@@ -51,6 +52,7 @@ import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.LogFilter
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.TaskCard
 import io.github.baynobu.assignmentlog.ui.matchesLogFilter
 import io.github.baynobu.assignmentlog.ui.theme.GradientPalette
@@ -66,6 +68,8 @@ fun LogScreen(
     onToggleTaskDone: (Long, Boolean) -> Unit,
     onOpenTaskDetail: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSemesterSwitcher: () -> Unit,
+    onReturnToActiveSemester: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = extendedColors()
@@ -113,22 +117,55 @@ fun LogScreen(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = DateFormatters.formatTodayDisplay(state.todayIso),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        text = state.semesterConfig.semesterLabel,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenSemesterSwitcher),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (state.isViewingArchive) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(1.dp, extended.cardBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = state.semesterConfig.semesterLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = if (state.isViewingArchive) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = "Ganti semester",
+                                tint = if (state.isViewingArchive) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = "${counts.activeCount} tugas aktif · $weekLabel",
                         style = MaterialTheme.typography.bodySmall,
@@ -164,6 +201,16 @@ fun LogScreen(
                         )
                     }
                 }
+            }
+        }
+
+        if (state.isViewingArchive) {
+            item {
+                ArchiveModeBanner(
+                    semesterName = state.semesterConfig.semesterLabel,
+                    activeSemesterName = state.activeSemester?.name,
+                    onReturnToActive = onReturnToActiveSemester,
+                )
             }
         }
 
@@ -358,6 +405,7 @@ fun LogScreen(
                         urgencyLevel = state.urgencyByTaskId[item.task.id]?.level,
                         onToggleDone = { checked -> onToggleTaskDone(item.task.id, checked) },
                         onClick = { onOpenTaskDetail(item.task.id) },
+                        readOnly = state.isViewingArchive,
                     )
                 }
             }
