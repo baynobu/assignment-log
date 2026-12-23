@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 6 — Buffer & Field Test (**MVP `v0.1.0` SUDAH RILIS DI `main`!**)
+- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Spesifikasi `v0.2.0` Selesai — Siap Masuk Sub-Fase 6A**)
 - **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR #6 (`ci/phase5-hardening-release` → `develop`, `26d9c52`) dan PR #7 (`develop` → `main`, `395f3c6`) sudah di-merge dengan CI GitHub Actions hijau di `develop` dan `main`. GitHub Release **`v0.1.0`** sudah published beserta APK release signed `assignment-log-v0.1.0-release.apk` (`9.06 MB`). Branch kerja **`docs/phase5-released`** berisi pembaruan status handoff & roadmap (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `docs/phase5-released`
+- **Status Git:** PR #8 (`docs/phase5-released` → `develop`, `a0679f1`) sudah di-merge. Branch kerja **`docs/phase6-v0.2-plan`** bercabang dari `develop` berisi `docs/05-v0.2-spec.md` serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `docs/phase6-v0.2-plan`
 
 ---
 
@@ -28,7 +28,8 @@
   - `docs/01-product-spec.md` — One-pager produk, MVP scope, acceptance criteria, & *Not Doing*.
   - `docs/02-architecture.md` — Pembagian Kotlin vs Rust, skema Room DB, kontrak JNI JSON, BYOK AI, pipeline URL → Markdown, keamanan & notifikasi.
   - `docs/03-ui-wireflow.md` — Navigasi, Mermaid wireflow, spesifikasi layar Material 3.
-  - `docs/04-roadmap.md` — Checklist eksekusi 6 fase menuju rilis Februari 2027.
+  - `docs/04-roadmap.md` — Checklist eksekusi 6 fase menuju rilis Februari 2027 & evolusi `v0.2.0`.
+  - `docs/05-v0.2-spec.md` — Spesifikasi produk & arsitektur teknis `v0.2.0` (Multi-Semester Aktif/Arsip + Home Screen Widget).
 - **Catatan Obsidian dibuat:** `Personal Vault/01-Projects/assignment-log - Architecture & Status.md`.
 - **Fase 1 — Rust Core (`rust/assignment-core`) selesai & terverifikasi:**
   - Workspace `rust/Cargo.toml` (release profile `lto`, `opt-level = "s"`, `strip`, `panic = "abort"`), `rust/Cargo.lock` ter-commit, dan crate `rust/assignment-core` (`cdylib` + `rlib`, hanya dependensi `serde` & `serde_json`).
@@ -100,6 +101,8 @@
 9. **Keamanan & Dependensi Fase 3:** `WebModuleFetcher` memblokir `http://` secara eksplisit sesuai `usesCleartextTraffic="false"` (mengarahkan ke HTTPS atau paste manual) dengan batas baca respons 2 MB; `PdfStorageAndExtractor` memakai `com.tom-roush:pdfbox-android:2.0.27.0` untuk ekstraksi teks PDF lokal (tetap menyimpan PDF offline dan menyediakan tombol *Buka PDF* via `FileProvider` bila PDF berupa hasil scan/gambar).
 10. **Keamanan Keystore & Ollama Fase 4:** Penyimpanan `gemini_api_key` memakai **AndroidKeyStore AES-256-GCM** native (`minSdk 26`, tanpa dependensi `androidx.security:security-crypto` yang deprecated dan tanpa bloat Tink). Header `x-goog-api-key` digunakan alih-alih query string URL. Untuk Ollama lokal, `network_security_config.xml` mempertahankan `<base-config cleartextTrafficPermitted="false">` secara global dan hanya mengizinkan loopback (`localhost`/`127.0.0.1`/`10.0.2.2`, mis. lewat `adb reverse tcp:11434 tcp:11434`); host jarak jauh/LAN wajib HTTPS (mis. Tailscale Serve).
 11. **R8 Release & Signing Luar Repo (Fase 5):** `pdfbox-android` mereferensikan decoder JPEG2000 opsional (`com.gemalto.jp2.JP2Decoder`) yang tidak dipakai untuk ekstraksi teks; `-dontwarn com.gemalto.jp2.JP2Decoder` ditambahkan ke `proguard-rules.pro` bersama keep rules penuh paket `core.**` agar aman dari warning metadata Kotlin 2.3.0 di R8 AGP 8.13.1. Signing rilis dikendalikan secara opsional melalui `android/key.properties` (gitignored) atau env vars `ASSIGNMENT_LOG_KEYSTORE_*` — keystore selalu disimpan di luar repo.
+12. **Arsitektur Multi-Semester `v0.2.0` (Fase 6.0):** Metadata semester dipindahkan dari scalar DataStore ke entitas Room `SemesterEntity` (`semesters`, DB `version = 2`, `exportSchema = true`) dengan kolom `semesterId` + FK `ON DELETE CASCADE` pada `courses`, `tasks`, `materials`, dan `milestones`. Migrasi wajib zero-data-loss via `MIGRATION_1_2` (table-rebuild) + sinkronisasi satu kali DataStore legacy → `semesters.id = 1` pada startup pertama. Hanya ada tepat 1 Semester Aktif (`isActive = true`) yang menjadi target tunggal `AlarmScheduler`, `ShareCaptureActivity`, dan Widget; semester arsip dibuka dalam mode baca-saja yang aman (PDF & `Copy Markdown` tetap aktif).
+13. **Arsitektur Widget Layar Utama `v0.2.0` (Fase 6.0):** Menggunakan native Android `AppWidgetProvider` + Material 3 XML `RemoteViews` (0 dependensi baru, tanpa Jetpack Glance) agar APK release tetap ~9 MB dan stabil pada Kotlin 2.3.0 / AGP 8.13.1 / R8. Urutan tugas memakai ulang Rust `compute_week_plan` + `compute_tasks_urgency` lewat pure Kotlin `WidgetSnapshotBuilder` (unit-testable). Aksi mutasi (`ACTION_TOGGLE_TASK_DONE`, `ACTION_REFRESH_WIDGET`) diisolasi ke `WidgetActionReceiver` dengan `android:exported="false"` (anti-spoofing) dan 0 izin baru di manifest.
 
 ---
 
@@ -112,13 +115,13 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `docs/phase5-released` → `develop` di GitHub dan merge agar `HANDOFF.md` & `docs/04-roadmap.md` di `develop` mencerminkan status rilis `v0.1.0`.
-2. **Fase 6 — Buffer & Field Test (Des 2026 – Awal Feb 2027):**
-   - Pakai `assignment-log v0.1.0` secara harian di HP Android fisik hingga minggu pertama kuliah Semester baru dimulai (Februari 2027).
-   - Catat bug kecil, edge case parser/HTML-to-MD, atau friksi UX yang ditemukan di lapangan (via GitHub Issues atau bagian baru di `HANDOFF.md`) → rilis patch **`v0.1.1`** bila diperlukan.
-   - *(Opsional)* Tambahkan screenshot asli HP & GIF alur Share WA → Markdown → AI ke `docs/assets/` + `README.md` lewat branch `docs/release-screenshots`.
-3. **Perencanaan `v0.2.0` (setelah Field Test stabil):**
-   - Prioritaskan fitur backlog dari `docs/01-product-spec.md`: export Markdown semester (kompatibel Obsidian), backup/restore lokal terenkripsi (JSON/ZIP), widget layar utama (*Hari Ini & Deadline Terdekat*), OCR foto slide/papan tulis, dan dukungan multi-semester aktif/arsip.
+1. *(Manual oleh user)* Review & buka PR `docs/phase6-v0.2-plan` → `develop` di GitHub, lalu merge ke `develop`.
+2. **Mulai Sub-Fase 6A (`feat/phase6a-multi-semester` dari `develop`):**
+   - Implementasi `SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `MIGRATION_1_2` (`exportSchema = true`), dan sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
+   - Scope DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
+   - Tambahkan UI `SemesterSwitcherSheet`, **Banner Mode Arsip**, dan kartu **Kelola Semester** di `SettingsScreen`, lengkap dengan unit test migrasi & isolasi multi-semester.
+3. **Lanjutkan Sub-Fase 6B (`feat/phase6b-home-widget`):**
+   - Implementasi `WidgetSnapshotBuilder` + `WidgetSnapshotBuilderTest`, layout Material 3 `RemoteViews`, `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`exported="false"`), `TodayDeadlineWidgetUpdater`, serta `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
 
 ---
 
@@ -132,3 +135,4 @@
 | 2026-12-23 | Fase 4 (`feat/phase4-ai-byok`): Rust `ai_schema.rs` (`buildAiPrompt` & `validateAiResponse`) + JNI + 3-ABI `.so`, `SecureKeyStore` (AndroidKeyStore AES-256-GCM), `GeminiProvider` & `OllamaProvider` (`network_security_config.xml` loopback-only), `AiAssistantService`, kartu AI Provider (BYOK) + Tes Koneksi di `SettingsScreen`, serta Modal Preview Draft (`AiDraftDialogs`) untuk 3 aksi AI di `MaterialViewerScreen` & `TaskDetailScreen` | Rust: `fmt`/`clippy` OK, 38/38 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 22/22 passed, `assembleDebug` (`28.74 MB` APK) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 5 (`ci/phase5-hardening-release`): audit keamanan penuh, GitHub Actions CI (`.github/workflows/ci.yml`: Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest` + `security-hygiene`), hardening R8 `proguard-rules.pro` (`pdfbox-android` + `core.**`) & dukungan signing opsional `key.properties`/env di `build.gradle.kts`, kartu **Tentang & Open Source** di `SettingsScreen`, serta finalisasi `README.md` `v0.1.0`, `docs/04-roadmap.md`, dan `HANDOFF.md` | Rust: `fmt`/`clippy` OK, 38/38 tests passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.03 MB`** APK — hemat 68,6%) BUILD SUCCESSFUL |
 | 2026-12-23 | Rilis **`v0.1.0`** (`main` `395f3c6` via PR #6 & PR #7) + update `HANDOFF.md` & `docs/04-roadmap.md` (`docs/phase5-released`): signing APK release lokal (`9.06 MB`), uji langsung di HP fisik, pengisian metadata/topics repo, dan publikasi GitHub Release `v0.1.0` | CI GitHub Actions hijau di `develop` & `main`; GitHub Release `v0.1.0` published (`assignment-log-v0.1.0-release.apk`, `9.06 MB`) |
+| 2026-12-23 | Fase 6.0 (`docs/phase6-v0.2-plan`): penyusunan spesifikasi & arsitektur **`v0.2.0`** (`docs/05-v0.2-spec.md`) untuk **Multi-Semester Aktif & Arsip** (Room `v1 → v2` zero-data-loss + DataStore sync + mode arsip read-only) dan **Widget Layar Utama Android** (native `AppWidgetProvider` + Material 3 `RemoteViews` + `exported="false"` `WidgetActionReceiver`), serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` | Docs-only (siap review PR & eksekusi Sub-Fase 6A) |
