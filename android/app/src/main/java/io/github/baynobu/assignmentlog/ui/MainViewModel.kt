@@ -35,6 +35,7 @@ import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.data.prefs.SecureKeyStore
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -56,8 +58,73 @@ enum class AppTab {
 enum class LogFilter {
     ALL,
     ACTIVE,
+    URGENT,
     INDIVIDUAL,
     GROUP_PBL,
+    DONE,
+}
+
+data class LogSummaryCounts(
+    val doneCount: Int = 0,
+    val urgentCount: Int = 0,
+    val groupActiveCount: Int = 0,
+    val activeCount: Int = 0,
+    val unscheduledActiveCount: Int = 0,
+)
+
+fun isUrgentLevel(level: UrgencyLevel?): Boolean =
+    level == UrgencyLevel.OVERDUE ||
+        level == UrgencyLevel.DUE_TODAY ||
+        level == UrgencyLevel.DUE_SOON
+
+fun computeLogSummaryCounts(
+    tasks: List<TaskWithDetails>,
+    urgencyByTaskId: Map<Long, TaskUrgencyScoreDto>,
+): LogSummaryCounts {
+    var doneCount = 0
+    var urgentCount = 0
+    var groupActiveCount = 0
+    var activeCount = 0
+    var unscheduledActiveCount = 0
+
+    for (item in tasks) {
+        val task = item.task
+        if (task.isDone) {
+            doneCount += 1
+        } else {
+            activeCount += 1
+            if (isUrgentLevel(urgencyByTaskId[task.id]?.level)) {
+                urgentCount += 1
+            }
+            if (task.workMode == WorkMode.GROUP_PBL) {
+                groupActiveCount += 1
+            }
+            if (task.deadlineEpochMs == null) {
+                unscheduledActiveCount += 1
+            }
+        }
+    }
+
+    return LogSummaryCounts(
+        doneCount = doneCount,
+        urgentCount = urgentCount,
+        groupActiveCount = groupActiveCount,
+        activeCount = activeCount,
+        unscheduledActiveCount = unscheduledActiveCount,
+    )
+}
+
+fun matchesLogFilter(
+    item: TaskWithDetails,
+    filter: LogFilter,
+    urgencyLevel: UrgencyLevel?,
+): Boolean = when (filter) {
+    LogFilter.ALL -> true
+    LogFilter.ACTIVE -> !item.task.isDone
+    LogFilter.URGENT -> !item.task.isDone && isUrgentLevel(urgencyLevel)
+    LogFilter.INDIVIDUAL -> item.task.workMode == WorkMode.INDIVIDUAL
+    LogFilter.GROUP_PBL -> item.task.workMode == WorkMode.GROUP_PBL
+    LogFilter.DONE -> item.task.isDone
 }
 
 sealed interface AiConnectionTestState {
@@ -111,6 +178,9 @@ data class AiActionUiState(
 )
 
 data class AppUiState(
+    val isLoaded: Boolean = false,
+    val shouldShowOnboarding: Boolean = false,
+    val isManualOnboardingPreview: Boolean = false,
     val semesterConfig: SemesterConfig = SemesterConfig(),
     val todayIso: String = DateFormatters.todayIso(),
     val weekPlan: WeekPlanResponseDto? = null,
@@ -121,6 +191,7 @@ data class AppUiState(
     val materials: List<MaterialEntity> = emptyList(),
     val urgencyByTaskId: Map<Long, TaskUrgencyScoreDto> = emptyMap(),
     val priorityTasks: List<TaskWithDetails> = emptyList(),
+    val summaryCounts: LogSummaryCounts = LogSummaryCounts(),
     val selectedFilter: LogFilter = LogFilter.ALL,
     val selectedWeek: Int = 1,
     val isNativeRustReady: Boolean = RustCoreBridge.isNativeReady(),
@@ -144,6 +215,7 @@ class MainViewModel(
     private val selectedFilter = MutableStateFlow(LogFilter.ALL)
     private val userSelectedWeek = MutableStateFlow<Int?>(null)
     private val geminiKeyMasked = MutableStateFlow(secureKeyStore.maskedGeminiApiKey())
+    private val manualOnboardingOpen = MutableStateFlow(false)
 
     private val _aiTestState = MutableStateFlow<AiConnectionTestState>(AiConnectionTestState.Idle)
     val aiTestState: StateFlow<AiConnectionTestState> = _aiTestState.asStateFlow()
@@ -172,7 +244,8 @@ class MainViewModel(
         selectedFilter,
         userSelectedWeek,
         geminiKeyMasked,
-    ) { data, filter, chosenWeek, maskedKey ->
+        manualOnboardingOpen,
+    ) { data, filter, chosenWeek, maskedKey, manualOnboarding ->
         val todayIso = DateFormatters.todayIso()
         val weekPlan = RustCoreBridge.computeWeekPlan(
             WeekPlanRequestDto(
@@ -205,19 +278,23 @@ class MainViewModel(
         val urgencyMap = urgencyList.associateBy { it.taskId }
         val priorityTasks = data.tasks
             .filter { item ->
-                val level = urgencyMap[item.task.id]?.level
-                !item.task.isDone && (
-                    level == UrgencyLevel.OVERDUE ||
-                        level == UrgencyLevel.DUE_TODAY ||
-                        level == UrgencyLevel.DUE_SOON
-                    )
+                !item.task.isDone && isUrgentLevel(urgencyMap[item.task.id]?.level)
             }
             .sortedByDescending { urgencyMap[it.task.id]?.score ?: 0 }
 
         val effectiveWeek = (chosenWeek ?: weekPlan?.focusWeek ?: 1)
             .coerceIn(1, data.config.totalWeeks)
 
+        val hasExistingData = data.tasks.isNotEmpty() ||
+            data.courses.isNotEmpty() ||
+            data.materials.isNotEmpty()
+        val shouldShowOnboarding = manualOnboarding ||
+            (!data.config.onboardingCompleted && !hasExistingData)
+
         AppUiState(
+            isLoaded = true,
+            shouldShowOnboarding = shouldShowOnboarding,
+            isManualOnboardingPreview = manualOnboarding,
             semesterConfig = data.config,
             todayIso = todayIso,
             weekPlan = weekPlan,
@@ -228,6 +305,7 @@ class MainViewModel(
             materials = data.materials,
             urgencyByTaskId = urgencyMap,
             priorityTasks = priorityTasks,
+            summaryCounts = computeLogSummaryCounts(data.tasks, urgencyMap),
             selectedFilter = filter,
             selectedWeek = effectiveWeek,
             isNativeRustReady = RustCoreBridge.isNativeReady(),
@@ -236,13 +314,66 @@ class MainViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AppUiState(geminiApiKeyMasked = secureKeyStore.maskedGeminiApiKey()),
+        initialValue = AppUiState(
+            isLoaded = false,
+            geminiApiKeyMasked = secureKeyStore.maskedGeminiApiKey(),
+        ),
     )
 
     init {
         viewModelScope.launch {
             repository.ensureDefaultMilestonesSeeded()
+            val firstSnap = dataSnapshot.first()
+            val hasExistingData = firstSnap.tasks.isNotEmpty() ||
+                firstSnap.courses.isNotEmpty() ||
+                firstSnap.materials.isNotEmpty()
+            if (!firstSnap.config.onboardingCompleted && hasExistingData) {
+                repository.setOnboardingCompleted(true)
+            }
         }
+    }
+
+    fun updateThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            repository.updateThemeMode(mode)
+        }
+    }
+
+    fun toggleQuickDarkLight(currentlyDark: Boolean) {
+        updateThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
+    }
+
+    fun setBentoExpanded(expanded: Boolean) {
+        viewModelScope.launch {
+            repository.setBentoExpanded(expanded)
+        }
+    }
+
+    fun completeOnboarding(
+        semesterLabel: String? = null,
+        semesterStartIso: String? = null,
+        totalWeeks: Int? = null,
+    ) {
+        manualOnboardingOpen.value = false
+        viewModelScope.launch {
+            if (!semesterLabel.isNullOrBlank() &&
+                !semesterStartIso.isNullOrBlank() &&
+                DateFormatters.isValidIsoDate(semesterStartIso) &&
+                totalWeeks != null &&
+                totalWeeks in 1..52
+            ) {
+                repository.updateSemesterConfig(semesterLabel, semesterStartIso, totalWeeks)
+            }
+            repository.setOnboardingCompleted(true)
+        }
+    }
+
+    fun reopenOnboarding() {
+        manualOnboardingOpen.value = true
+    }
+
+    fun dismissManualOnboarding() {
+        manualOnboardingOpen.value = false
     }
 
     fun setFilter(filter: LogFilter) {

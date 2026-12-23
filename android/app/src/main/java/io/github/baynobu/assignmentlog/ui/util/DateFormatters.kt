@@ -4,11 +4,13 @@ import io.github.baynobu.assignmentlog.core.MilestoneKind
 import io.github.baynobu.assignmentlog.core.TaskType
 import io.github.baynobu.assignmentlog.core.UrgencyLevel
 import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 
 object DateFormatters {
     private val shortMonths = arrayOf(
@@ -16,7 +18,31 @@ object DateFormatters {
         "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
     )
 
+    private val fullMonths = arrayOf(
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    )
+
     fun todayIso(): String = LocalDate.now().toString()
+
+    fun currentMondayIso(todayIso: String = todayIso()): String {
+        val date = runCatching { LocalDate.parse(todayIso.trim()) }.getOrElse { LocalDate.now() }
+        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
+    }
+
+    fun formatTodayDisplay(iso: String): String {
+        val date = runCatching { LocalDate.parse(iso.trim()) }.getOrNull() ?: return iso
+        val dayName = when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "Senin"
+            DayOfWeek.TUESDAY -> "Selasa"
+            DayOfWeek.WEDNESDAY -> "Rabu"
+            DayOfWeek.THURSDAY -> "Kamis"
+            DayOfWeek.FRIDAY -> "Jumat"
+            DayOfWeek.SATURDAY -> "Sabtu"
+            DayOfWeek.SUNDAY -> "Minggu"
+        }
+        return "$dayName, ${date.dayOfMonth} ${fullMonths[date.monthValue - 1]}"
+    }
 
     fun currentTzOffsetMinutes(): Int =
         ZoneId.systemDefault().rules.getOffset(Instant.now()).totalSeconds / 60
@@ -99,5 +125,11 @@ object DateFormatters {
         MilestoneKind.UAS -> "UAS"
         MilestoneKind.PBL -> "PBL"
         MilestoneKind.CUSTOM -> "Custom"
+    }
+
+    fun themeModeLabel(mode: ThemeMode): String = when (mode) {
+        ThemeMode.SYSTEM -> "Ikuti Sistem"
+        ThemeMode.LIGHT -> "Terang"
+        ThemeMode.DARK -> "Gelap"
     }
 }

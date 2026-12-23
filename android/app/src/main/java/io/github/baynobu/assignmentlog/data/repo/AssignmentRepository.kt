@@ -16,6 +16,7 @@ import io.github.baynobu.assignmentlog.data.db.TaskMaterialCrossRef
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
+import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import kotlinx.coroutines.flow.Flow
 
 class AssignmentRepository(
@@ -81,6 +82,18 @@ class AssignmentRepository(
             ollamaBaseUrl = ollamaBaseUrl,
             ollamaModel = ollamaModel,
         )
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        prefs.updateThemeMode(mode)
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        prefs.setOnboardingCompleted(completed)
+    }
+
+    suspend fun setBentoExpanded(expanded: Boolean) {
+        prefs.setBentoExpanded(expanded)
     }
 
     suspend fun saveCourse(
