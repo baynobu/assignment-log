@@ -94,12 +94,12 @@ Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.m
 - [x] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen` (selaras desain Vibrant Calm).
 - [x] **Done Criteria:** Unit test `MultiSemesterAndMigrationTest` (`MIGRATION_1_2` tervalidasi 1:1 terhadap `2.json` & isolasi multi-semester) hijau; `lintDebug`, `lintVitalRelease`, `testDebugUnitTest` (31/31 passed), `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.11 MB`**) hijau.
 
-### 6C — Widget Layar Utama Android (`feat/phase6c-home-widget`)
-- [ ] Tambah `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + unit test `WidgetSnapshotBuilderTest`.
-- [ ] Buat layout Material 3 `RemoteViews` serasi palet Indigo–Violet (4×2 resizable 4–6 baris, Light/Dark + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
-- [ ] Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
-- [ ] Hubungkan trigger pembaruan ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, serta tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
-- [ ] **Done Criteria:** 0 izin baru & 0 dependensi baru; `WidgetSnapshotBuilderTest`, `lintDebug`, `lintVitalRelease`, dan `assembleRelease` hijau dengan ukuran APK tetap ~9–9.5 MB.
+### 6C — Widget Layar Utama Android (`feat/phase6c-home-widget`) (23 Des 2026) ✅
+- [x] Tambah `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + unit test `WidgetSnapshotBuilderTest`.
+- [x] Buat layout Material 3 `RemoteViews` serasi palet Indigo–Violet (4×2 resizable 4–6 baris, Light/Dark + Android 12+ rounded corners) & `today_deadline_widget_info.xml` (+ `xml-v31`).
+- [x] Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
+- [x] Hubungkan trigger pembaruan ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, serta tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
+- [x] **Done Criteria:** 0 izin baru & 0 dependensi baru; `WidgetSnapshotBuilderTest` (5/5), `testDebugUnitTest` (36/36), `lintDebug` (0 error & 0 warning di file widget), `lintVitalRelease`, `assembleDebug` (`28.75 MB`), dan `assembleRelease` (**`9.13 MB`**, +20 KB dari 6B) hijau.
 
 ### 6D — Field Test & Rilis `v0.2.0` (`chore/phase6d-v0.2-release`)
 - [ ] Uji upgrade langsung di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2` dan onboarding tidak mengganggu user lama).
