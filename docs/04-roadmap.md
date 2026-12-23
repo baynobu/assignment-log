@@ -72,6 +72,37 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 
 ---
 
-## Fase 6 — Buffer & Field Test (Aktif: Des 2026 – Awal Feb 2027) 🔄
-- [ ] Pemakaian nyata minggu pertama kuliah; kumpulkan bug/friksi kecil di `HANDOFF.md` atau GitHub Issues.
-- [ ] Perencanaan fitur v0.2 (export Markdown Obsidian, backup/restore lokal, OCR foto slide, widget).
+## Fase 6 — Evolusi `v0.2.0` & Field Test (Aktif: Des 2026 – Awal Feb 2027) 🔄
+
+Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.md`.
+
+### 6.0 — Perencanaan Spesifikasi & Arsitektur `v0.2.0` (23 Des 2026) ✅
+- [x] Kunci cakupan `v0.2.0`: **Multi-Semester Aktif & Arsip** + **Widget Layar Utama Android (*Hari Ini & Deadline Terdekat*)**.
+- [x] Susun `docs/05-v0.2-spec.md` (skema Room `v1 → v2` zero-data-loss + DataStore sync, isolasi alarm/share/widget ke Semester Aktif, mode arsip read-only, ADR native `AppWidgetProvider` + `RemoteViews` Material 3, keamanan `exported="false"` `WidgetActionReceiver`, dan matriks verifikasi).
+
+### 6A — Multi-Semester Aktif & Arsip (`feat/phase6a-multi-semester`)
+- [ ] Tambah `SemesterEntity` (`semesters`), `SemesterSummaryRow`, `SemesterDao`, dan kolom `semesterId` + FK/index pada `courses`, `tasks`, `materials`, `milestones` (Room DB `version = 2`, `exportSchema = true`).
+- [ ] Implementasi `MIGRATION_1_2` (table-rebuild zero-data-loss) + `SeedInitialSemesterCallback` + sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
+- [ ] Scope seluruh DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
+- [ ] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen`.
+- [ ] **Done Criteria:** Unit test `MIGRATION_1_2` & isolasi multi-semester hijau; `lintDebug`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease` hijau.
+
+### 6B — Widget Layar Utama Android (`feat/phase6b-home-widget`)
+- [ ] Tambah `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + unit test `WidgetSnapshotBuilderTest`.
+- [ ] Buat layout Material 3 `RemoteViews` (4×2 resizable 4–6 baris, day/night + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
+- [ ] Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
+- [ ] Hubungkan trigger pembaruan ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, serta tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
+- [ ] **Done Criteria:** 0 izin baru & 0 dependensi baru; `WidgetSnapshotBuilderTest`, `lintDebug`, `lintVitalRelease`, dan `assembleRelease` hijau dengan ukuran APK tetap ~9–9.5 MB.
+
+### 6C — Field Test & Rilis `v0.2.0` (`chore/phase6c-v0.2-release`)
+- [ ] Uji upgrade langsung di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2`).
+- [ ] Pemakaian nyata minggu pertama kuliah; kumpulkan & perbaiki bug/friksi kecil di `HANDOFF.md` atau GitHub Issues.
+- [ ] Naikkan `versionCode = 2` / `versionName = "0.2.0"`, lengkapi `README.md`, dan rilis `v0.2.0`.
+
+---
+
+## Backlog `v0.3.0+`
+- [ ] Export seluruh semester ke Markdown (kompatibel Obsidian).
+- [ ] Backup & restore lokal terenkripsi (JSON/ZIP via Android SAF).
+- [ ] OCR foto slide / papan tulis (ML Kit on-device atau multimodal Gemini).
+- [ ] Ekstraksi teks file `.pptx` dasar.
