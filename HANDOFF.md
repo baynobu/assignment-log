@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Spesifikasi `v0.2.0` Selesai — Siap Masuk Sub-Fase 6A**)
+- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6A Selesai — Menunggu PR & Merge Manual ke `develop`**)
 - **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR #8 (`docs/phase5-released` → `develop`, `a0679f1`) sudah di-merge. Branch kerja **`docs/phase6-v0.2-plan`** bercabang dari `develop` berisi `docs/05-v0.2-spec.md` serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `docs/phase6-v0.2-plan`
+- **Status Git:** PR #10 (`docs/phase6-v0.2-plan` → `develop`, `2366f0e`) sudah di-merge. Branch kerja **`feat/phase6a-ui-redesign-theme`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6A (Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1×) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase6a-ui-redesign-theme`
 
 ---
 
@@ -86,6 +86,13 @@
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, `app-debug.apk` = **28.74 MB**, `app-release-unsigned.apk` = **9.03 MB** — turun ~68,6% dengan R8 minify + resource shrink + 3 ABI Rust release `.so`).
     - Signing & Uji HP Fisik: APK release ditandatangani dengan keystore pribadi di luar repo (`%USERPROFILE%\.android-keys\assignment-log-release.jks`) → `assignment-log-v0.1.0-release.apk` (**`9.06 MB`**), lolos `apksigner verify` dan pengujian langsung di HP Android fisik.
     - Rilis Open Source: PR #6 (`develop`) & PR #7 (`main`, `395f3c6`) hijau di GitHub Actions CI (`rust-core`, `android-check`, `security-hygiene`), metadata & 12 topics repositori dilengkapi, dan GitHub Release **`v0.1.0`** resmi dipublikasikan dengan asset `assignment-log-v0.1.0-release.apk`.
+- **Fase 6A — Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1× selesai & terverifikasi:**
+  - **Preferensi & State (`SemesterPreferencesRepository.kt`, `AssignmentRepository.kt`, `MainViewModel.kt`):** Menambah `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (dengan `isLoaded` guard anti-flash & upgrade guard otomatis bagi pengguna `v0.1.0` yang sudah punya data), `bentoExpanded`, serta 6 `LogFilter` + pure helpers `computeLogSummaryCounts()` & `matchesLogFilter()`.
+  - **Sistem Tema (`ui/theme/Theme.kt`, `MainActivity.kt`, `ShareCaptureActivity.kt`, `DateFormatters.kt`):** Palet baru Indigo–Violet + `LocalExtendedColors` (4 gradien semantik `Mint`/`Amber`/`Coral`/`Sky` + `Hero` untuk Light & Dark Mode) dengan sinkronisasi `enableEdgeToEdge` (`SystemBarStyle`) dinamis dan tanpa dependensi eksternal tambahan.
+  - **Komponen & Layar Baru/Redesign (`OnboardingScreen.kt`, `AppBottomNavBar.kt`, `TaskCard.kt`, `LogScreen.kt`, `WeekTimelineScreen.kt`, `SettingsScreen.kt`, `GroupPblScreen.kt`, `MaterialsScreen.kt`):** Onboarding 1× (adaptasi Artboard 1 dengan vektor Compose ringan + live preview tema), Tab `Log` (header bersih + toggle cepat tema + Hero Card gradien + Bento Grid 2×2 asimetris collapsible & interaktif filter + kartu tugas Opsi A dengan strip aksen warna), Tab `Minggu` (kapsul minggu vertikal Artboard 3 + auto-scroll), bottom bar kustom berindikator lengkung Indigo–Violet, serta kartu **Tampilan & Tema** + preview ulang Onboarding di `SettingsScreen`.
+  - **Hasil Verifikasi:**
+    - Rust: `cargo test --all-targets --locked` **38/38 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 Kotlin compiler warnings, **26/26 unit tests passed** termasuk `ThemeAndLogFilterTest`, zero `android.util.Log`/`println` di main, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.07 MB** — hanya +40 KB dari `v0.1.0`).
 
 ---
 
@@ -116,13 +123,14 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Review & buka PR `docs/phase6-v0.2-plan` → `develop` di GitHub, lalu merge ke `develop`.
-2. **Mulai Sub-Fase 6A (`feat/phase6a-ui-redesign-theme` dari `develop`):**
-   - Implementasi `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (+ upgrade guard), dan `bentoExpanded` di DataStore/Repository/ViewModel.
-   - Terapkan palet Indigo–Violet + `LocalExtendedColors` di `Theme.kt`, `OnboardingScreen` (Artboard 1), redesign `LogScreen` (Hero Card + Bento 2×2 collapsible + kartu gaya Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3), `AppBottomNavBar` kustom, dan kartu **Tampilan & Tema** di `SettingsScreen`.
-3. **Lanjutkan Sub-Fase 6B (`feat/phase6b-multi-semester`) lalu 6C (`feat/phase6c-home-widget`):**
-   - **6B:** `SemesterEntity`, `MIGRATION_1_2` (`exportSchema = true`), DataStore legacy sync, scoping DAO/Alarm/Share/ViewModel, `SemesterSwitcherSheet`, dan Mode Arsip.
-   - **6C:** `WidgetSnapshotBuilder` + `TodayDeadlineWidgetProvider` + `WidgetActionReceiver` (`exported="false"`) + `EXTRA_OPEN_QUICK_ADD` serasi palet baru.
+1. *(Manual oleh user)* Review & buka PR `feat/phase6a-ui-redesign-theme` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
+2. **Mulai Sub-Fase 6B (`feat/phase6b-multi-semester` dari `develop`):**
+   - Implementasi `SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `MIGRATION_1_2` (`exportSchema = true`), dan sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
+   - Scope DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
+   - Tambahkan UI `SemesterSwitcherSheet`, **Banner Mode Arsip**, dan upgrade kartu **Kelola Semester** di `SettingsScreen` selaras tema Vibrant Calm.
+3. **Lanjutkan Sub-Fase 6C (`feat/phase6c-home-widget`) lalu 6D (`chore/phase6d-v0.2-release`):**
+   - **6C:** `WidgetSnapshotBuilder` + `TodayDeadlineWidgetProvider` + `WidgetActionReceiver` (`exported="false"`) + `EXTRA_OPEN_QUICK_ADD` serasi palet Indigo–Violet baru.
+   - **6D:** Uji upgrade langsung di atas `v0.1.0` di HP fisik, patch friksi kecil, dan rilis `v0.2.0`.
 
 ---
 
@@ -137,3 +145,4 @@
 | 2026-12-23 | Fase 5 (`ci/phase5-hardening-release`): audit keamanan penuh, GitHub Actions CI (`.github/workflows/ci.yml`: Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest` + `security-hygiene`), hardening R8 `proguard-rules.pro` (`pdfbox-android` + `core.**`) & dukungan signing opsional `key.properties`/env di `build.gradle.kts`, kartu **Tentang & Open Source** di `SettingsScreen`, serta finalisasi `README.md` `v0.1.0`, `docs/04-roadmap.md`, dan `HANDOFF.md` | Rust: `fmt`/`clippy` OK, 38/38 tests passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.03 MB`** APK — hemat 68,6%) BUILD SUCCESSFUL |
 | 2026-12-23 | Rilis **`v0.1.0`** (`main` `395f3c6` via PR #6 & PR #7) + update `HANDOFF.md` & `docs/04-roadmap.md` (`docs/phase5-released`): signing APK release lokal (`9.06 MB`), uji langsung di HP fisik, pengisian metadata/topics repo, dan publikasi GitHub Release `v0.1.0` | CI GitHub Actions hijau di `develop` & `main`; GitHub Release `v0.1.0` published (`assignment-log-v0.1.0-release.apk`, `9.06 MB`) |
 | 2026-12-23 | Fase 6.0 (`docs/phase6-v0.2-plan`): penyusunan spesifikasi & arsitektur **`v0.2.0`** (`docs/05-v0.2-spec.md`) untuk **Redesign UI "Vibrant Calm" + Dark/Light Mode + Onboarding 1×** (adaptasi Artboard 1–3, Opsi A, Bento 2×2 collapsible), **Multi-Semester Aktif & Arsip** (Room `v1 → v2` zero-data-loss + DataStore sync + mode arsip read-only), dan **Widget Layar Utama Android** (native `AppWidgetProvider` + Material 3 `RemoteViews` + `exported="false"` `WidgetActionReceiver`), serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` | Docs-only (siap review PR & eksekusi Sub-Fase 6A) |
+| 2026-12-23 | Fase 6A (`feat/phase6a-ui-redesign-theme`): implementasi `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (+ upgrade guard `v0.1.0`), `bentoExpanded`, palet Indigo–Violet + `LocalExtendedColors` & sync `enableEdgeToEdge`, `OnboardingScreen` (Artboard 1), `AppBottomNavBar` kustom, redesign `LogScreen` (Hero Card + Bento 2×2 collapsible + kartu Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3), kartu **Tampilan & Tema** di `SettingsScreen`, dan `ThemeAndLogFilterTest` | Rust: 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 26/26 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**) BUILD SUCCESSFUL |

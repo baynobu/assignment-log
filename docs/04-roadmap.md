@@ -80,12 +80,12 @@ Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.m
 - [x] Kunci cakupan `v0.2.0`: **Redesign UI "Vibrant Calm" + Dark/Light Mode + Onboarding 1×**, **Multi-Semester Aktif & Arsip**, dan **Widget Layar Utama Android (*Hari Ini & Deadline Terdekat*)**.
 - [x] Susun `docs/05-v0.2-spec.md` (palet Indigo–Violet & 4 gradien Bento/Hero Light+Dark, gaya kartu Opsi A, Onboarding 1× dengan upgrade guard, skema Room `v1 → v2` zero-data-loss + DataStore sync, mode arsip read-only, ADR native `AppWidgetProvider` + `RemoteViews` Material 3, keamanan `exported="false"` `WidgetActionReceiver`, dan matriks verifikasi).
 
-### 6A — Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1× (`feat/phase6a-ui-redesign-theme`)
-- [ ] Tambah `ThemeMode` (`SYSTEM` | `LIGHT` | `DARK`), `onboardingCompleted` (dengan upgrade guard otomatis bagi user `v0.1.0`), dan `bentoExpanded` ke DataStore & `MainViewModel`.
-- [ ] Perbarui `Theme.kt` dengan palet Indigo–Violet + `LocalExtendedColors` (4 gradien Mint/Amber/Coral/Sky untuk Light & Dark Mode) + sinkronisasi `enableEdgeToEdge` di `MainActivity` & `ShareCaptureActivity`.
-- [ ] Buat `OnboardingScreen.kt` (adaptasi Artboard 1 dengan vektor Compose ringan, 2 langkah cepat + live preview tema).
-- [ ] Redesign `LogScreen` (header bersih + toggle cepat tema, Hero Card gradien, Bento Grid 2×2 collapsible & interaktif filter, kartu tugas gaya Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3 + auto-scroll), `AppBottomNavBar` kustom, kartu **Tampilan & Tema** di `SettingsScreen`, dan selaraskan layar lain.
-- [ ] **Done Criteria:** `lintDebug`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease` hijau; 0 dependensi baru; APK release tetap ~9 MB.
+### 6A — Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1× (23 Des 2026) ✅
+- [x] Tambah `ThemeMode` (`SYSTEM` | `LIGHT` | `DARK`), `onboardingCompleted` (dengan upgrade guard otomatis bagi user `v0.1.0`), dan `bentoExpanded` ke DataStore & `MainViewModel`.
+- [x] Perbarui `Theme.kt` dengan palet Indigo–Violet + `LocalExtendedColors` (4 gradien Mint/Amber/Coral/Sky untuk Light & Dark Mode) + sinkronisasi `enableEdgeToEdge` di `MainActivity` & `ShareCaptureActivity`.
+- [x] Buat `OnboardingScreen.kt` (adaptasi Artboard 1 dengan vektor Compose ringan, 2 langkah cepat + live preview tema).
+- [x] Redesign `LogScreen` (header bersih + toggle cepat tema, Hero Card gradien, Bento Grid 2×2 collapsible & interaktif filter, kartu tugas gaya Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3 + auto-scroll), `AppBottomNavBar` kustom, kartu **Tampilan & Tema** di `SettingsScreen`, dan selaraskan layar lain.
+- [x] **Done Criteria:** `lintDebug`, `testDebugUnitTest` (26/26 passed), `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**, +0.04 MB) hijau; 0 dependensi baru.
 
 ### 6B — Multi-Semester Aktif & Arsip (`feat/phase6b-multi-semester`)
 - [ ] Tambah `SemesterEntity` (`semesters`), `SemesterSummaryRow`, `SemesterDao`, dan kolom `semesterId` + FK/index pada `courses`, `tasks`, `materials`, `milestones` (Room DB `version = 2`, `exportSchema = true`).
