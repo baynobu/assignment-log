@@ -77,25 +77,32 @@ Target: **MVP `v0.1.0` selesai dan siap dipakai harian sebelum kuliah aktif awal
 Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.md`.
 
 ### 6.0 — Perencanaan Spesifikasi & Arsitektur `v0.2.0` (23 Des 2026) ✅
-- [x] Kunci cakupan `v0.2.0`: **Multi-Semester Aktif & Arsip** + **Widget Layar Utama Android (*Hari Ini & Deadline Terdekat*)**.
-- [x] Susun `docs/05-v0.2-spec.md` (skema Room `v1 → v2` zero-data-loss + DataStore sync, isolasi alarm/share/widget ke Semester Aktif, mode arsip read-only, ADR native `AppWidgetProvider` + `RemoteViews` Material 3, keamanan `exported="false"` `WidgetActionReceiver`, dan matriks verifikasi).
+- [x] Kunci cakupan `v0.2.0`: **Redesign UI "Vibrant Calm" + Dark/Light Mode + Onboarding 1×**, **Multi-Semester Aktif & Arsip**, dan **Widget Layar Utama Android (*Hari Ini & Deadline Terdekat*)**.
+- [x] Susun `docs/05-v0.2-spec.md` (palet Indigo–Violet & 4 gradien Bento/Hero Light+Dark, gaya kartu Opsi A, Onboarding 1× dengan upgrade guard, skema Room `v1 → v2` zero-data-loss + DataStore sync, mode arsip read-only, ADR native `AppWidgetProvider` + `RemoteViews` Material 3, keamanan `exported="false"` `WidgetActionReceiver`, dan matriks verifikasi).
 
-### 6A — Multi-Semester Aktif & Arsip (`feat/phase6a-multi-semester`)
+### 6A — Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1× (`feat/phase6a-ui-redesign-theme`)
+- [ ] Tambah `ThemeMode` (`SYSTEM` | `LIGHT` | `DARK`), `onboardingCompleted` (dengan upgrade guard otomatis bagi user `v0.1.0`), dan `bentoExpanded` ke DataStore & `MainViewModel`.
+- [ ] Perbarui `Theme.kt` dengan palet Indigo–Violet + `LocalExtendedColors` (4 gradien Mint/Amber/Coral/Sky untuk Light & Dark Mode) + sinkronisasi `enableEdgeToEdge` di `MainActivity` & `ShareCaptureActivity`.
+- [ ] Buat `OnboardingScreen.kt` (adaptasi Artboard 1 dengan vektor Compose ringan, 2 langkah cepat + live preview tema).
+- [ ] Redesign `LogScreen` (header bersih + toggle cepat tema, Hero Card gradien, Bento Grid 2×2 collapsible & interaktif filter, kartu tugas gaya Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3 + auto-scroll), `AppBottomNavBar` kustom, kartu **Tampilan & Tema** di `SettingsScreen`, dan selaraskan layar lain.
+- [ ] **Done Criteria:** `lintDebug`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease` hijau; 0 dependensi baru; APK release tetap ~9 MB.
+
+### 6B — Multi-Semester Aktif & Arsip (`feat/phase6b-multi-semester`)
 - [ ] Tambah `SemesterEntity` (`semesters`), `SemesterSummaryRow`, `SemesterDao`, dan kolom `semesterId` + FK/index pada `courses`, `tasks`, `materials`, `milestones` (Room DB `version = 2`, `exportSchema = true`).
 - [ ] Implementasi `MIGRATION_1_2` (table-rebuild zero-data-loss) + `SeedInitialSemesterCallback` + sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
 - [ ] Scope seluruh DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
-- [ ] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen`.
+- [ ] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen` (selaras desain Vibrant Calm).
 - [ ] **Done Criteria:** Unit test `MIGRATION_1_2` & isolasi multi-semester hijau; `lintDebug`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease` hijau.
 
-### 6B — Widget Layar Utama Android (`feat/phase6b-home-widget`)
+### 6C — Widget Layar Utama Android (`feat/phase6c-home-widget`)
 - [ ] Tambah `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + unit test `WidgetSnapshotBuilderTest`.
-- [ ] Buat layout Material 3 `RemoteViews` (4×2 resizable 4–6 baris, day/night + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
+- [ ] Buat layout Material 3 `RemoteViews` serasi palet Indigo–Violet (4×2 resizable 4–6 baris, Light/Dark + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
 - [ ] Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
 - [ ] Hubungkan trigger pembaruan ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, serta tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
 - [ ] **Done Criteria:** 0 izin baru & 0 dependensi baru; `WidgetSnapshotBuilderTest`, `lintDebug`, `lintVitalRelease`, dan `assembleRelease` hijau dengan ukuran APK tetap ~9–9.5 MB.
 
-### 6C — Field Test & Rilis `v0.2.0` (`chore/phase6c-v0.2-release`)
-- [ ] Uji upgrade langsung di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2`).
+### 6D — Field Test & Rilis `v0.2.0` (`chore/phase6d-v0.2-release`)
+- [ ] Uji upgrade langsung di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2` dan onboarding tidak mengganggu user lama).
 - [ ] Pemakaian nyata minggu pertama kuliah; kumpulkan & perbaiki bug/friksi kecil di `HANDOFF.md` atau GitHub Issues.
 - [ ] Naikkan `versionCode = 2` / `versionName = "0.2.0"`, lengkapi `README.md`, dan rilis `v0.2.0`.
 
