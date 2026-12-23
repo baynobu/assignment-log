@@ -2,4 +2,24 @@
 <resources>
     <string name="app_name">Assignment Log</string>
     <string name="share_capture_label">Simpan ke Assignment Log</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_today_deadline_name">Hari Ini &amp; Deadline</string>
+    <string name="widget_description">Pantau tugas hari ini dan deadline terdekat dari semester aktif secara offline.</string>
+    <string name="widget_refresh_cd">Perbarui widget</string>
+    <string name="widget_quick_add_cd">Tambah tugas cepat</string>
+    <string name="widget_check_task_cd">Tandai tugas selesai</string>
+    <string name="widget_empty_icon_cd">Semua tugas selesai</string>
+    <string name="widget_open_app">Buka app ›</string>
+    <string name="widget_empty_title_default">Semua tugas aktif aman!</string>
+    <string name="widget_empty_subtitle_default">Ketuk + untuk mencatat tugas baru</string>
+    <string name="widget_preview_header">Semester 6 · Minggu 4</string>
+    <string name="widget_preview_milestone">UTS 28h</string>
+    <string name="widget_preview_task_1_title">Review 2 jurnal ML</string>
+    <string name="widget_preview_task_1_meta">ML · PBL · Hari Ini</string>
+    <string name="widget_preview_task_2_title">Jobsheet 4 OpenCV</string>
+    <string name="widget_preview_task_2_meta">PCDVK · Besok (12 Mar)</string>
+    <string name="widget_preview_task_3_title">Resume Arsitektur Data</string>
+    <string name="widget_preview_task_3_meta">BI · Tanpa DL · Hari Ini</string>
+    <string name="widget_preview_footer">+2 tugas aktif lainnya</string>
 </resources>

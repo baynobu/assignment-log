@@ -8,6 +8,7 @@ import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
 import io.github.baynobu.assignmentlog.data.repo.AssignmentRepository
 import io.github.baynobu.assignmentlog.notifications.AlarmScheduler
 import io.github.baynobu.assignmentlog.notifications.NotificationHelper
+import io.github.baynobu.assignmentlog.widget.TodayDeadlineWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,7 @@ class AssignmentLogApp : Application() {
             db = database,
             prefs = preferencesRepository,
             onRemindersInvalidated = { AlarmScheduler.rescheduleAll(this@AssignmentLogApp) },
+            onWidgetInvalidated = { TodayDeadlineWidgetUpdater.updateAll(this@AssignmentLogApp) },
         )
     }
 
@@ -49,6 +51,7 @@ class AssignmentLogApp : Application() {
             runCatching {
                 repository.ensureSemestersInitialized()
                 AlarmScheduler.rescheduleAll(this@AssignmentLogApp)
+                TodayDeadlineWidgetUpdater.updateAll(this@AssignmentLogApp)
             }
         }
     }

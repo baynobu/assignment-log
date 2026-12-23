@@ -50,11 +50,12 @@ import io.github.baynobu.assignmentlog.ui.theme.resolveIsDarkTheme
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenTaskId = mutableStateOf<Long?>(null)
+    private val pendingOpenQuickAdd = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        consumeTaskIntent(intent)
+        consumeLaunchIntent(intent)
 
         val app = application as AssignmentLogApp
         setContent {
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
                     isDarkTheme = isDark,
                     externalOpenTaskId = pendingOpenTaskId.value,
                     onConsumeExternalTaskId = { pendingOpenTaskId.value = null },
+                    externalOpenQuickAdd = pendingOpenQuickAdd.value,
+                    onConsumeExternalQuickAdd = { pendingOpenQuickAdd.value = false },
                 )
             }
         }
@@ -83,14 +86,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeTaskIntent(intent)
+        consumeLaunchIntent(intent)
     }
 
-    private fun consumeTaskIntent(intent: Intent?) {
+    private fun consumeLaunchIntent(intent: Intent?) {
         val id = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_TASK_ID, -1L) ?: -1L
         if (id > 0L) {
             pendingOpenTaskId.value = id
+            pendingOpenQuickAdd.value = false
+            return
         }
+        val openQuickAdd = intent?.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false) == true
+        if (openQuickAdd) {
+            pendingOpenQuickAdd.value = true
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_QUICK_ADD =
+            "io.github.baynobu.assignmentlog.EXTRA_OPEN_QUICK_ADD"
     }
 }
 
@@ -101,6 +115,8 @@ private fun AssignmentLogRoot(
     isDarkTheme: Boolean,
     externalOpenTaskId: Long?,
     onConsumeExternalTaskId: () -> Unit,
+    externalOpenQuickAdd: Boolean,
+    onConsumeExternalQuickAdd: () -> Unit,
 ) {
     val aiTestState by viewModel.aiTestState.collectAsStateWithLifecycle()
     val aiActionState by viewModel.aiActionState.collectAsStateWithLifecycle()
@@ -113,13 +129,27 @@ private fun AssignmentLogRoot(
     var showCreateSemesterDialog by remember { mutableStateOf(false) }
     var quickAddMode by remember { mutableStateOf<WorkMode?>(null) }
 
-    LaunchedEffect(externalOpenTaskId) {
-        if (externalOpenTaskId != null) {
+    LaunchedEffect(externalOpenTaskId, state.isLoaded) {
+        if (externalOpenTaskId != null && state.isLoaded) {
             viewModel.focusSemesterForTask(externalOpenTaskId)
             selectedTaskId = externalOpenTaskId
             selectedMaterialId = null
             showSettings = false
+            quickAddMode = null
             onConsumeExternalTaskId()
+        }
+    }
+
+    LaunchedEffect(externalOpenQuickAdd, state.isLoaded, state.shouldShowOnboarding) {
+        if (externalOpenQuickAdd && state.isLoaded && !state.shouldShowOnboarding) {
+            viewModel.returnToActiveSemester()
+            activeTab = AppTab.LOG
+            selectedTaskId = null
+            selectedMaterialId = null
+            showSettings = false
+            showSemesterSwitcher = false
+            quickAddMode = WorkMode.INDIVIDUAL
+            onConsumeExternalQuickAdd()
         }
     }
 
