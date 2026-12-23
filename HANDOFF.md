@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6B Selesai — Menunggu PR & Merge Manual ke `develop`**)
+- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6C Selesai — Menunggu PR & Merge Manual ke `develop`**)
 - **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR #11 (`feat/phase6a-ui-redesign-theme` → `develop`, `f4d4369`) sudah di-merge. Branch kerja **`feat/phase6b-multi-semester`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6B (Multi-Semester Aktif & Arsip + Migrasi Room `v1 → v2` zero-data-loss) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase6b-multi-semester`
+- **Status Git:** PR #12 (`feat/phase6b-multi-semester` → `develop`, `bf2e30d`) sudah di-merge. Branch kerja **`feat/phase6c-home-widget`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6C (Widget Layar Utama Android *Hari Ini & Deadline Terdekat*) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase6c-home-widget`
 
 ---
 
@@ -100,6 +100,13 @@
   - **Hasil Verifikasi:**
     - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warnings, `cargo test --all-targets --locked` **38/38 passed**.
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 Kotlin compiler warnings, **31/31 unit tests passed** termasuk 5 tes baru di `MultiSemesterAndMigrationTest` yang memvalidasi `MIGRATION_1_2` 1:1 terhadap `2.json`, zero `android.util.Log`/`println` di main, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.11 MB** — hanya +40 KB dari Fase 6A).
+- **Fase 6C — Widget Layar Utama Android (`feat/phase6c-home-widget`) selesai & terverifikasi:**
+  - **Snapshot & Prioritas Rust Reuse (`widget/WidgetSnapshotBuilder.kt`, `widget/WidgetSnapshotBuilderTest.kt`):** Pure Kotlin builder yang memanggil ulang `RustCoreBridge.computeWeekPlan` + `computeTasksUrgency` (0 fungsi JNI baru), mengurutkan tugas aktif Semester Aktif (Tier 0 `OVERDUE`/`DUE_TODAY`/`DUE_SOON` → Tier 1 tugas masuk hari ini tanpa DL → Tier 2 `THIS_WEEK`/`UPCOMING` → Tier 3 sisa `UNSCHEDULED`), serta penskalaan dinamis `4–6` baris berdasarkan tinggi widget (`resolveMaxVisibleTasks`).
+  - **Layout Material 3 `RemoteViews` Vibrant Calm (`res/layout/widget_today_deadline.xml`, `widget_today_deadline_preview.xml`, `res/values/colors.xml`, `res/values-night/colors.xml`, `res/values/dimens.xml`, `res/values-v31/dimens.xml`, `res/xml/today_deadline_widget_info.xml`, `res/xml-v31/today_deadline_widget_info.xml`, `res/drawable/*widget*`):** 0 dependensi Gradle baru & 0 izin baru; header gradien Indigo–Violet + pill hitung mundur milestone + tombol cepat `↻` & `+`, 6 slot baris tetap bebas crash OEM launcher dengan strip aksen warna matkul/overdue, dukungan Light/Dark Mode otomatis dan sudut membulat dinamis Android 12+ (`system_app_widget_background_radius`).
+  - **Provider, Isolasi Keamanan Broadcast & Trigger Sinkronisasi (`widget/TodayDeadlineWidgetProvider.kt`, `widget/WidgetActionReceiver.kt`, `widget/TodayDeadlineWidgetUpdater.kt`, `AndroidManifest.xml`, `Daos.kt`, `AssignmentRepository.kt`, `AssignmentLogApp.kt`, `BootReceiver.kt`, `ReminderReceiver.kt`, `MainActivity.kt`):** `TodayDeadlineWidgetProvider` (`exported="true"`, hanya `APPWIDGET_UPDATE`), `WidgetActionReceiver` (`android:exported="false"` anti-spoofing, validasi kepemilikan Semester Aktif sebelum `toggleTaskDone`), short-circuit < 1 ms saat tidak ada widget terpasang, pemicu refresh otomatis pada mutasi tugas/semester/matkul/milestone + boot/timezone + reminder, dan deep-link `MainActivity.EXTRA_OPEN_QUICK_ADD` (otomatis keluar Mode Arsip ke Semester Aktif lalu membuka `QuickAddSheet`).
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warnings, `cargo test --all-targets --locked` **38/38 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 lint warnings pada seluruh file widget, 0 Kotlin compiler warnings, **36/36 unit tests passed** termasuk 5 tes baru di `WidgetSnapshotBuilderTest`, zero `android.util.Log`/`println` di main, 0 izin baru, `app-debug.apk` = **28.75 MB**, **`app-release-unsigned.apk` = 9.13 MB** — hanya +20 KB dari Fase 6B).
 
 ---
 
@@ -130,14 +137,11 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Review & buka PR `feat/phase6b-multi-semester` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
-2. **Mulai Sub-Fase 6C (`feat/phase6c-home-widget` dari `develop`):**
-   - Implementasi pure Kotlin `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + `WidgetSnapshotBuilderTest`.
-   - Buat layout Material 3 `RemoteViews` serasi palet Indigo–Violet (Light/Dark + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
-   - Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
-   - Hubungkan trigger update ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, dan tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
-3. **Lanjutkan Sub-Fase 6D (`chore/phase6d-v0.2-release`):**
-   - Uji upgrade langsung di atas `v0.1.0` di HP fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2` dan onboarding tidak mengganggu user lama), patch friksi kecil, naikkan versi ke `0.2.0`, dan rilis `v0.2.0`.
+1. *(Manual oleh user)* Review & buka PR `feat/phase6c-home-widget` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
+2. **Mulai Sub-Fase 6D (`chore/phase6d-v0.2-release` dari `develop`):**
+   - Uji upgrade langsung APK release di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2`, onboarding tidak mengganggu user lama, dan semua fitur `v0.2.0`—Light/Dark mode, Bento filter/collapse, Kapsul Minggu, Multi-Semester Arsip, Widget 4×2 resize + centang + tombol `+`—berfungsi mulus).
+   - Patch friksi/bug kecil yang ditemukan saat uji lapangan.
+   - Naikkan `versionCode = 2` & `versionName = "0.2.0"`, perbarui `README.md`, `docs/04-roadmap.md`, dan `HANDOFF.md`, lalu rilis **`v0.2.0`** via PR `develop` → `main` dan GitHub Release.
 
 ---
 
@@ -154,3 +158,4 @@
 | 2026-12-23 | Fase 6.0 (`docs/phase6-v0.2-plan`): penyusunan spesifikasi & arsitektur **`v0.2.0`** (`docs/05-v0.2-spec.md`) untuk **Redesign UI "Vibrant Calm" + Dark/Light Mode + Onboarding 1×** (adaptasi Artboard 1–3, Opsi A, Bento 2×2 collapsible), **Multi-Semester Aktif & Arsip** (Room `v1 → v2` zero-data-loss + DataStore sync + mode arsip read-only), dan **Widget Layar Utama Android** (native `AppWidgetProvider` + Material 3 `RemoteViews` + `exported="false"` `WidgetActionReceiver`), serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` | Docs-only (siap review PR & eksekusi Sub-Fase 6A) |
 | 2026-12-23 | Fase 6A (`feat/phase6a-ui-redesign-theme`): implementasi `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (+ upgrade guard `v0.1.0`), `bentoExpanded`, palet Indigo–Violet + `LocalExtendedColors` & sync `enableEdgeToEdge`, `OnboardingScreen` (Artboard 1), `AppBottomNavBar` kustom, redesign `LogScreen` (Hero Card + Bento 2×2 collapsible + kartu Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3), kartu **Tampilan & Tema** di `SettingsScreen`, dan `ThemeAndLogFilterTest` | Rust: 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 26/26 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 6B (`feat/phase6b-multi-semester`): Room DB `v2` (`SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `semesterId` FK + `exportSchema = true` `2.json`), `MIGRATION_1_2` zero-data-loss (TEMP snapshot + safe FK drop order), sinkronisasi satu kali DataStore legacy → `semesters.id = 1`, isolasi `AlarmScheduler` & `ShareCaptureActivity` ke Semester Aktif, `MainViewModel` (`activeSemester` vs `viewedSemester` + deep-link safety + write guard arsip), UI `SemesterSwitcherSheet` + `ArchiveModeBanner` + **Kelola Semester** di `SettingsScreen`, serta `MultiSemesterAndMigrationTest` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 31/31 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.11 MB`**) BUILD SUCCESSFUL |
+| 2026-12-23 | Fase 6C (`feat/phase6c-home-widget`): Native Home Screen Widget (*Hari Ini & Deadline Terdekat*) via `AppWidgetProvider` + Material 3 `RemoteViews` (0 dep baru, 0 izin baru); `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`, 4–6 baris resizable) + `WidgetSnapshotBuilderTest`, layout Indigo–Violet Light/Dark + Android 12+ rounded corners, `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), `TodayDeadlineWidgetUpdater`, trigger sinkronisasi (`AssignmentLogApp`/`AssignmentRepository`/`BootReceiver`/`ReminderReceiver`), dan deep-link `MainActivity.EXTRA_OPEN_QUICK_ADD` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors (0 widget warnings), `testDebugUnitTest` 36/36 passed, `assembleDebug` (`28.75 MB`), `assembleRelease` (**`9.13 MB`**) BUILD SUCCESSFUL |

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vibrant Calm Dark Mode palette for Home Screen Widget -->
+    <color name="widget_surface">#161B26</color>
+    <color name="widget_surface_border">#252E42</color>
+    <color name="widget_header_start">#5747CC</color>
+    <color name="widget_header_end">#392B9E</color>
+    <color name="widget_on_header">#F5F3FF</color>
+    <color name="widget_header_pill_bg">#33FFFFFF</color>
+    <color name="widget_row_bg">#1F2636</color>
+    <color name="widget_text_primary">#E8ECF8</color>
+    <color name="widget_text_secondary">#9BA5BE</color>
+    <color name="widget_accent_primary">#9186FF</color>
+    <color name="widget_accent_overdue">#FB7185</color>
+    <color name="widget_accent_today">#FFB454</color>
+    <color name="widget_accent_soon">#FBBF24</color>
+    <color name="widget_accent_pbl">#FF6B9A</color>
+    <color name="widget_accent_sky">#38BDF8</color>
+    <color name="widget_accent_mint">#2ED3A7</color>
+    <color name="widget_checkbox_stroke">#9186FF</color>
+</resources>

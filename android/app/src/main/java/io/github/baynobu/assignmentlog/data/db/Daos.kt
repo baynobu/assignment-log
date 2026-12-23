@@ -129,6 +129,9 @@ interface CourseDao {
     @Query("SELECT * FROM courses WHERE semesterId = :semesterId AND isArchived = 0 ORDER BY shortCode ASC, name ASC")
     suspend fun getActiveCoursesSnapshot(semesterId: Long): List<CourseEntity>
 
+    @Query("SELECT * FROM courses WHERE semesterId = :semesterId ORDER BY isArchived ASC, shortCode ASC, name ASC")
+    suspend fun getAllCoursesSnapshot(semesterId: Long): List<CourseEntity>
+
     @Query("SELECT COUNT(*) FROM courses")
     suspend fun countAllCourses(): Int
 
@@ -236,6 +239,9 @@ interface MaterialDao {
 interface MilestoneDao {
     @Query("SELECT * FROM milestones WHERE semesterId = :semesterId ORDER BY weekNumber ASC, id ASC")
     fun observeMilestones(semesterId: Long): Flow<List<MilestoneEntity>>
+
+    @Query("SELECT * FROM milestones WHERE semesterId = :semesterId ORDER BY weekNumber ASC, id ASC")
+    suspend fun getMilestonesSnapshot(semesterId: Long): List<MilestoneEntity>
 
     @Query("SELECT COUNT(*) FROM milestones WHERE semesterId = :semesterId")
     suspend fun countMilestonesForSemester(semesterId: Long): Int

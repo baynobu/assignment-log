@@ -46,6 +46,7 @@ class AssignmentRepository(
     private val db: AssignmentDatabase,
     private val prefs: SemesterPreferencesRepository,
     private val onRemindersInvalidated: suspend () -> Unit = {},
+    private val onWidgetInvalidated: suspend () -> Unit = {},
 ) {
     val semesterConfig: Flow<SemesterConfig> = prefs.semesterConfig
     val allSemesterSummaries: Flow<List<SemesterSummaryRow>> =
@@ -180,6 +181,7 @@ class AssignmentRepository(
         }
         if (setActive) {
             onRemindersInvalidated()
+            onWidgetInvalidated()
         }
         return newId
     }
@@ -198,6 +200,7 @@ class AssignmentRepository(
         )
         if (semester.isActive) {
             onRemindersInvalidated()
+            onWidgetInvalidated()
         }
     }
 
@@ -205,6 +208,7 @@ class AssignmentRepository(
         val changed = db.semesterDao().setActiveSemester(semesterId)
         if (changed) {
             onRemindersInvalidated()
+            onWidgetInvalidated()
         }
         return changed
     }
@@ -216,6 +220,7 @@ class AssignmentRepository(
         )
         if (archived) {
             onRemindersInvalidated()
+            onWidgetInvalidated()
         }
         return archived
     }
@@ -228,6 +233,7 @@ class AssignmentRepository(
                 PdfStorageAndExtractor.deleteLocalPdfIfExists(path)
             }
             onRemindersInvalidated()
+            onWidgetInvalidated()
         }
         return deleted
     }
@@ -291,7 +297,7 @@ class AssignmentRepository(
         val cleanCode = shortCode.trim().uppercase()
         require(cleanName.isNotEmpty()) { "Nama mata kuliah tidak boleh kosong" }
         require(cleanCode.isNotEmpty()) { "Kode singkat mata kuliah tidak boleh kosong" }
-        return db.courseDao().upsertCourse(
+        val savedId = db.courseDao().upsertCourse(
             CourseEntity(
                 id = id,
                 semesterId = semesterId,
@@ -301,10 +307,13 @@ class AssignmentRepository(
                 isArchived = isArchived,
             )
         )
+        onWidgetInvalidated()
+        return savedId
     }
 
     suspend fun setCourseArchived(courseId: Long, archived: Boolean) {
         db.courseDao().setArchived(courseId, archived)
+        onWidgetInvalidated()
     }
 
     suspend fun saveMilestone(
@@ -316,7 +325,7 @@ class AssignmentRepository(
     ): Long {
         val cleanLabel = label.trim()
         require(cleanLabel.isNotEmpty()) { "Label milestone tidak boleh kosong" }
-        return db.milestoneDao().upsertMilestone(
+        val savedId = db.milestoneDao().upsertMilestone(
             MilestoneEntity(
                 id = id,
                 semesterId = semesterId,
@@ -325,10 +334,13 @@ class AssignmentRepository(
                 kind = kind,
             )
         )
+        onWidgetInvalidated()
+        return savedId
     }
 
     suspend fun deleteMilestone(milestoneId: Long) {
         db.milestoneDao().deleteMilestone(milestoneId)
+        onWidgetInvalidated()
     }
 
     suspend fun createTask(
@@ -365,6 +377,7 @@ class AssignmentRepository(
             )
         )
         onRemindersInvalidated()
+        onWidgetInvalidated()
         return id
     }
 
@@ -378,6 +391,7 @@ class AssignmentRepository(
             )
         )
         onRemindersInvalidated()
+        onWidgetInvalidated()
     }
 
     suspend fun toggleTaskDone(taskId: Long, isDone: Boolean) {
@@ -389,11 +403,13 @@ class AssignmentRepository(
             updatedAtEpochMs = now,
         )
         onRemindersInvalidated()
+        onWidgetInvalidated()
     }
 
     suspend fun deleteTask(taskId: Long) {
         db.taskDao().deleteTask(taskId)
         onRemindersInvalidated()
+        onWidgetInvalidated()
     }
 
     suspend fun addChecklistItem(
