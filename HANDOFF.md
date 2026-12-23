@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6A Selesai — Menunggu PR & Merge Manual ke `develop`**)
+- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6B Selesai — Menunggu PR & Merge Manual ke `develop`**)
 - **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR #10 (`docs/phase6-v0.2-plan` → `develop`, `2366f0e`) sudah di-merge. Branch kerja **`feat/phase6a-ui-redesign-theme`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6A (Redesign UI "Vibrant Calm", Dark/Light Mode & Onboarding 1×) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase6a-ui-redesign-theme`
+- **Status Git:** PR #11 (`feat/phase6a-ui-redesign-theme` → `develop`, `f4d4369`) sudah di-merge. Branch kerja **`feat/phase6b-multi-semester`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6B (Multi-Semester Aktif & Arsip + Migrasi Room `v1 → v2` zero-data-loss) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `feat/phase6b-multi-semester`
 
 ---
 
@@ -93,6 +93,13 @@
   - **Hasil Verifikasi:**
     - Rust: `cargo test --all-targets --locked` **38/38 passed**.
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 Kotlin compiler warnings, **26/26 unit tests passed** termasuk `ThemeAndLogFilterTest`, zero `android.util.Log`/`println` di main, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.07 MB** — hanya +40 KB dari `v0.1.0`).
+- **Fase 6B — Multi-Semester Aktif & Arsip (`feat/phase6b-multi-semester`) selesai & terverifikasi:**
+  - **Skema Room DB `v2` & Migrasi Zero-Data-Loss (`build.gradle.kts`, `Entities.kt`, `Relations.kt`, `Daos.kt`, `AssignmentDatabase.kt`, `schemas/.../2.json`):** Menambah `SemesterEntity` (`semesters`), `SemesterSummaryRow` (agregasi progres tanpa memuat konten Markdown), `SemesterDao` (transaksi aman `setActiveSemester`, `createSemesterAndOptionallyActivate`, `archiveSemesterSafely`, `deleteSemesterSafely`), kolom `semesterId` + FK `ON DELETE CASCADE` & index pada `courses`, `tasks`, `materials`, `milestones`, serta `exportSchema = true` (`2.json` ter-commit). `MIGRATION_1_2` memakai snapshot TEMP 6 tabel + urutan `DROP TABLE` anak-sebelum-induk agar `PRAGMA foreign_keys = ON` tidak pernah memicu `ON DELETE CASCADE`/`SET NULL`, lalu merestorasi seluruh ID asli ke `semesterId = 1`.
+  - **Scoping Repository, DataStore Sync, Alarm & Share Sheet (`SemesterPreferencesRepository.kt`, `AssignmentRepository.kt`, `AssignmentLogApp.kt`, `AlarmScheduler.kt`, `ShareCaptureActivity.kt`):** Sinkronisasi satu kali preferensi semester legacy `v0.1.0` (`legacy_semester_migrated_v2`) → `semesters.id = 1`, pembersihan file PDF lokal otomatis saat hapus semester, isolasi `AlarmScheduler` dan `ShareCaptureActivity` khusus ke **Semester Aktif**, dan guard upgrade onboarding lintas seluruh semester.
+  - **ViewModel & UI Multi-Semester + Mode Arsip (`MainViewModel.kt`, `MainActivity.kt`, `SemesterComponents.kt`, `TaskCard.kt`, `LogScreen.kt`, `WeekTimelineScreen.kt`, `GroupPblScreen.kt`, `MaterialsScreen.kt`, `MaterialViewerScreen.kt`, `TaskDetailScreen.kt`, `SettingsScreen.kt`):** Pemisahan `activeSemester` vs `viewedSemester` lewat `flatMapLatest`, deep-link safety (`focusSemesterForTask`), write-guard arsip di ViewModel & UI (menyembunyikan FAB/edit/delete namun mempertahankan baca detail, buka PDF & `Copy Markdown`), pill pemilih semester di header `LogScreen` & `WeekTimelineScreen` → `SemesterSwitcherSheet` + `CreateSemesterDialog`, `ArchiveModeBanner` dengan tombol **`Kembali ke Aktif`**, dan kartu **Kelola Semester** lengkap di `SettingsScreen`.
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warnings, `cargo test --all-targets --locked` **38/38 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 Kotlin compiler warnings, **31/31 unit tests passed** termasuk 5 tes baru di `MultiSemesterAndMigrationTest` yang memvalidasi `MIGRATION_1_2` 1:1 terhadap `2.json`, zero `android.util.Log`/`println` di main, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.11 MB** — hanya +40 KB dari Fase 6A).
 
 ---
 
@@ -123,14 +130,14 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Review & buka PR `feat/phase6a-ui-redesign-theme` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
-2. **Mulai Sub-Fase 6B (`feat/phase6b-multi-semester` dari `develop`):**
-   - Implementasi `SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `MIGRATION_1_2` (`exportSchema = true`), dan sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
-   - Scope DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
-   - Tambahkan UI `SemesterSwitcherSheet`, **Banner Mode Arsip**, dan upgrade kartu **Kelola Semester** di `SettingsScreen` selaras tema Vibrant Calm.
-3. **Lanjutkan Sub-Fase 6C (`feat/phase6c-home-widget`) lalu 6D (`chore/phase6d-v0.2-release`):**
-   - **6C:** `WidgetSnapshotBuilder` + `TodayDeadlineWidgetProvider` + `WidgetActionReceiver` (`exported="false"`) + `EXTRA_OPEN_QUICK_ADD` serasi palet Indigo–Violet baru.
-   - **6D:** Uji upgrade langsung di atas `v0.1.0` di HP fisik, patch friksi kecil, dan rilis `v0.2.0`.
+1. *(Manual oleh user)* Review & buka PR `feat/phase6b-multi-semester` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
+2. **Mulai Sub-Fase 6C (`feat/phase6c-home-widget` dari `develop`):**
+   - Implementasi pure Kotlin `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + `WidgetSnapshotBuilderTest`.
+   - Buat layout Material 3 `RemoteViews` serasi palet Indigo–Violet (Light/Dark + Android 12+ rounded corners) & `today_deadline_widget_info.xml`.
+   - Implementasi `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), dan `TodayDeadlineWidgetUpdater`.
+   - Hubungkan trigger update ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, dan tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
+3. **Lanjutkan Sub-Fase 6D (`chore/phase6d-v0.2-release`):**
+   - Uji upgrade langsung di atas `v0.1.0` di HP fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2` dan onboarding tidak mengganggu user lama), patch friksi kecil, naikkan versi ke `0.2.0`, dan rilis `v0.2.0`.
 
 ---
 
@@ -146,3 +153,4 @@
 | 2026-12-23 | Rilis **`v0.1.0`** (`main` `395f3c6` via PR #6 & PR #7) + update `HANDOFF.md` & `docs/04-roadmap.md` (`docs/phase5-released`): signing APK release lokal (`9.06 MB`), uji langsung di HP fisik, pengisian metadata/topics repo, dan publikasi GitHub Release `v0.1.0` | CI GitHub Actions hijau di `develop` & `main`; GitHub Release `v0.1.0` published (`assignment-log-v0.1.0-release.apk`, `9.06 MB`) |
 | 2026-12-23 | Fase 6.0 (`docs/phase6-v0.2-plan`): penyusunan spesifikasi & arsitektur **`v0.2.0`** (`docs/05-v0.2-spec.md`) untuk **Redesign UI "Vibrant Calm" + Dark/Light Mode + Onboarding 1×** (adaptasi Artboard 1–3, Opsi A, Bento 2×2 collapsible), **Multi-Semester Aktif & Arsip** (Room `v1 → v2` zero-data-loss + DataStore sync + mode arsip read-only), dan **Widget Layar Utama Android** (native `AppWidgetProvider` + Material 3 `RemoteViews` + `exported="false"` `WidgetActionReceiver`), serta pembaruan `docs/04-roadmap.md` & `HANDOFF.md` | Docs-only (siap review PR & eksekusi Sub-Fase 6A) |
 | 2026-12-23 | Fase 6A (`feat/phase6a-ui-redesign-theme`): implementasi `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (+ upgrade guard `v0.1.0`), `bentoExpanded`, palet Indigo–Violet + `LocalExtendedColors` & sync `enableEdgeToEdge`, `OnboardingScreen` (Artboard 1), `AppBottomNavBar` kustom, redesign `LogScreen` (Hero Card + Bento 2×2 collapsible + kartu Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3), kartu **Tampilan & Tema** di `SettingsScreen`, dan `ThemeAndLogFilterTest` | Rust: 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 26/26 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**) BUILD SUCCESSFUL |
+| 2026-12-23 | Fase 6B (`feat/phase6b-multi-semester`): Room DB `v2` (`SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `semesterId` FK + `exportSchema = true` `2.json`), `MIGRATION_1_2` zero-data-loss (TEMP snapshot + safe FK drop order), sinkronisasi satu kali DataStore legacy → `semesters.id = 1`, isolasi `AlarmScheduler` & `ShareCaptureActivity` ke Semester Aktif, `MainViewModel` (`activeSemester` vs `viewedSemester` + deep-link safety + write guard arsip), UI `SemesterSwitcherSheet` + `ArchiveModeBanner` + **Kelola Semester** di `SettingsScreen`, serta `MultiSemesterAndMigrationTest` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 31/31 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.11 MB`**) BUILD SUCCESSFUL |

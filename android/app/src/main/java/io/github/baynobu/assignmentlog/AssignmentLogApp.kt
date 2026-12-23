@@ -46,7 +46,10 @@ class AssignmentLogApp : Application() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
         appScope.launch {
-            runCatching { AlarmScheduler.rescheduleAll(this@AssignmentLogApp) }
+            runCatching {
+                repository.ensureSemestersInitialized()
+                AlarmScheduler.rescheduleAll(this@AssignmentLogApp)
+            }
         }
     }
 }

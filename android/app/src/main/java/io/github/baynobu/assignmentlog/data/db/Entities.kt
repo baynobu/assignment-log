@@ -10,9 +10,41 @@ import io.github.baynobu.assignmentlog.core.MilestoneKind
 import io.github.baynobu.assignmentlog.core.TaskType
 import io.github.baynobu.assignmentlog.core.WorkMode
 
-@Entity(tableName = "courses")
+@Entity(
+    tableName = "semesters",
+    indices = [
+        Index(value = ["isActive"]),
+        Index(value = ["isArchived"]),
+    ],
+)
+data class SemesterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val startDateIso: String,
+    val totalWeeks: Int = 17,
+    val isActive: Boolean = false,
+    val isArchived: Boolean = false,
+    val createdAtEpochMs: Long,
+    val archivedAtEpochMs: Long? = null,
+)
+
+@Entity(
+    tableName = "courses",
+    foreignKeys = [
+        ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["semesterId", "isArchived"]),
+    ],
+)
 data class CourseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val semesterId: Long = 1L,
     val name: String,
     val shortCode: String,
     val colorHex: String,
@@ -23,6 +55,12 @@ data class CourseEntity(
     tableName = "tasks",
     foreignKeys = [
         ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
             entity = CourseEntity::class,
             parentColumns = ["id"],
             childColumns = ["courseId"],
@@ -30,15 +68,16 @@ data class CourseEntity(
         ),
     ],
     indices = [
-        Index(value = ["assignedDate"]),
-        Index(value = ["weekNumber"]),
-        Index(value = ["workMode"]),
-        Index(value = ["deadlineEpochMs"]),
+        Index(value = ["semesterId", "assignedDate"]),
+        Index(value = ["semesterId", "weekNumber"]),
+        Index(value = ["semesterId", "workMode"]),
+        Index(value = ["semesterId", "deadlineEpochMs"]),
         Index(value = ["courseId"]),
     ],
 )
 data class TaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val semesterId: Long = 1L,
     val title: String,
     val notes: String = "",
     val courseId: Long? = null,
@@ -79,6 +118,12 @@ data class TaskChecklistItemEntity(
     tableName = "materials",
     foreignKeys = [
         ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
             entity = CourseEntity::class,
             parentColumns = ["id"],
             childColumns = ["courseId"],
@@ -86,13 +131,15 @@ data class TaskChecklistItemEntity(
         ),
     ],
     indices = [
-        Index(value = ["weekNumber"]),
+        Index(value = ["semesterId", "weekNumber"]),
+        Index(value = ["semesterId", "courseId"]),
         Index(value = ["courseId"]),
         Index(value = ["kind"]),
     ],
 )
 data class MaterialEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val semesterId: Long = 1L,
     val title: String,
     val courseId: Long? = null,
     val weekNumber: Int,
@@ -132,10 +179,19 @@ data class TaskMaterialCrossRef(
 
 @Entity(
     tableName = "milestones",
-    indices = [Index(value = ["weekNumber"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = SemesterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["semesterId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["semesterId", "weekNumber"])],
 )
 data class MilestoneEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val semesterId: Long = 1L,
     val weekNumber: Int,
     val label: String,
     val kind: MilestoneKind,

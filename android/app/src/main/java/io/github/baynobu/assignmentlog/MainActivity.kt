@@ -33,7 +33,10 @@ import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.MainViewModel
 import io.github.baynobu.assignmentlog.ui.components.AiActionHostDialog
 import io.github.baynobu.assignmentlog.ui.components.AppBottomNavBar
+import io.github.baynobu.assignmentlog.ui.components.CreateSemesterDialog
 import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
+import io.github.baynobu.assignmentlog.ui.components.SemesterSwitcherSheet
+import io.github.baynobu.assignmentlog.ui.components.suggestNextSemesterName
 import io.github.baynobu.assignmentlog.ui.screens.GroupPblScreen
 import io.github.baynobu.assignmentlog.ui.screens.LogScreen
 import io.github.baynobu.assignmentlog.ui.screens.MaterialViewerScreen
@@ -106,10 +109,13 @@ private fun AssignmentLogRoot(
     var selectedTaskId by remember { mutableStateOf<Long?>(null) }
     var selectedMaterialId by remember { mutableStateOf<Long?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSemesterSwitcher by remember { mutableStateOf(false) }
+    var showCreateSemesterDialog by remember { mutableStateOf(false) }
     var quickAddMode by remember { mutableStateOf<WorkMode?>(null) }
 
     LaunchedEffect(externalOpenTaskId) {
         if (externalOpenTaskId != null) {
+            viewModel.focusSemesterForTask(externalOpenTaskId)
             selectedTaskId = externalOpenTaskId
             selectedMaterialId = null
             showSettings = false
@@ -174,7 +180,15 @@ private fun AssignmentLogRoot(
                 showSettings = false
                 viewModel.reopenOnboarding()
             },
-            onSaveSemester = viewModel::updateSemesterConfig,
+            onCreateSemester = viewModel::createSemester,
+            onUpdateSemester = viewModel::updateSemester,
+            onSelectViewedSemester = { semesterId ->
+                viewModel.selectViewedSemester(semesterId)
+                showSettings = false
+            },
+            onSetActiveSemester = viewModel::setActiveSemester,
+            onArchiveSemester = viewModel::archiveSemester,
+            onDeleteSemester = viewModel::deleteSemester,
             onSaveNotificationSettings = viewModel::updateNotificationSettings,
             onRescheduleReminders = viewModel::rescheduleReminders,
             onSaveAiConfig = viewModel::updateAiConfig,
@@ -199,6 +213,10 @@ private fun AssignmentLogRoot(
             material = activeMaterial,
             course = course,
             tasks = state.tasks,
+            isReadOnly = state.isViewingArchive,
+            semesterName = state.semesterConfig.semesterLabel,
+            activeSemesterName = state.activeSemester?.name,
+            onReturnToActiveSemester = viewModel::returnToActiveSemester,
             onBack = { selectedMaterialId = null },
             onUpdateMaterial = viewModel::updateMaterial,
             onDeleteMaterial = viewModel::deleteMaterial,
@@ -247,6 +265,10 @@ private fun AssignmentLogRoot(
             allMaterials = state.materials,
             totalWeeks = state.semesterConfig.totalWeeks,
             activeAiProvider = state.semesterConfig.aiProvider,
+            isReadOnly = state.isViewingArchive,
+            semesterName = state.semesterConfig.semesterLabel,
+            activeSemesterName = state.activeSemester?.name,
+            onReturnToActiveSemester = viewModel::returnToActiveSemester,
             onBack = { selectedTaskId = null },
             onSaveTask = viewModel::updateTask,
             onDeleteTask = viewModel::deleteTask,
@@ -292,19 +314,21 @@ private fun AssignmentLogRoot(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    quickAddMode = if (activeTab == AppTab.GROUP) {
-                        WorkMode.GROUP_PBL
-                    } else {
-                        WorkMode.INDIVIDUAL
-                    }
-                },
-                shape = RoundedCornerShape(18.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(imageVector = Icons.Outlined.Add, contentDescription = "Tambah tugas cepat")
+            if (!state.isViewingArchive) {
+                FloatingActionButton(
+                    onClick = {
+                        quickAddMode = if (activeTab == AppTab.GROUP) {
+                            WorkMode.GROUP_PBL
+                        } else {
+                            WorkMode.INDIVIDUAL
+                        }
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(imageVector = Icons.Outlined.Add, contentDescription = "Tambah tugas cepat")
+                }
             }
         },
         bottomBar = {
@@ -323,6 +347,8 @@ private fun AssignmentLogRoot(
                 onToggleTaskDone = viewModel::toggleTaskDone,
                 onOpenTaskDetail = { selectedTaskId = it },
                 onOpenSettings = { showSettings = true },
+                onOpenSemesterSwitcher = { showSemesterSwitcher = true },
+                onReturnToActiveSemester = viewModel::returnToActiveSemester,
                 modifier = Modifier.padding(innerPadding),
             )
 
@@ -335,6 +361,8 @@ private fun AssignmentLogRoot(
                 onAddInsight = { title, content, week ->
                     viewModel.addLecturerInsight(title, content, week, courseId = null)
                 },
+                onOpenSemesterSwitcher = { showSemesterSwitcher = true },
+                onReturnToActiveSemester = viewModel::returnToActiveSemester,
                 modifier = Modifier.padding(innerPadding),
             )
 
@@ -343,6 +371,7 @@ private fun AssignmentLogRoot(
                 onToggleTaskDone = viewModel::toggleTaskDone,
                 onOpenTaskDetail = { selectedTaskId = it },
                 onQuickAddGroupTask = { quickAddMode = WorkMode.GROUP_PBL },
+                onReturnToActiveSemester = viewModel::returnToActiveSemester,
                 modifier = Modifier.padding(innerPadding),
             )
 
@@ -361,13 +390,36 @@ private fun AssignmentLogRoot(
                     )
                 },
                 onDeleteMaterial = viewModel::deleteMaterial,
+                onReturnToActiveSemester = viewModel::returnToActiveSemester,
                 modifier = Modifier.padding(innerPadding),
             )
         }
     }
 
+    if (showSemesterSwitcher) {
+        SemesterSwitcherSheet(
+            summaries = state.semesterSummaries,
+            viewedSemesterId = state.viewedSemester?.id,
+            onSelectSemester = viewModel::selectViewedSemester,
+            onCreateNewSemester = { showCreateSemesterDialog = true },
+            onManageInSettings = { showSettings = true },
+            onDismiss = { showSemesterSwitcher = false },
+        )
+    }
+
+    if (showCreateSemesterDialog) {
+        CreateSemesterDialog(
+            suggestedName = suggestNextSemesterName(state.semesterSummaries.map { it.semester.name }),
+            onDismiss = { showCreateSemesterDialog = false },
+            onCreate = { name, startIso, weeks, setActive, archivePrev, seedMilestones ->
+                viewModel.createSemester(name, startIso, weeks, setActive, archivePrev, seedMilestones)
+                showCreateSemesterDialog = false
+            },
+        )
+    }
+
     val openQuickAddMode = quickAddMode
-    if (openQuickAddMode != null) {
+    if (openQuickAddMode != null && !state.isViewingArchive) {
         QuickAddSheet(
             defaultWorkMode = openQuickAddMode,
             defaultWeek = state.weekPlan?.focusWeek ?: state.selectedWeek,

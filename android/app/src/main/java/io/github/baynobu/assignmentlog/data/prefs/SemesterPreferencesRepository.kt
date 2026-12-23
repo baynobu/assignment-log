@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.baynobu.assignmentlog.ai.AiProviderId
 import io.github.baynobu.assignmentlog.ai.DEFAULT_GEMINI_MODEL
 import io.github.baynobu.assignmentlog.ai.DEFAULT_OLLAMA_MODEL
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.assignmentPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -29,6 +31,13 @@ enum class ThemeMode {
     }
 }
 
+data class LegacySemesterPrefs(
+    val label: String?,
+    val startIso: String?,
+    val totalWeeks: Int?,
+    val alreadyMigrated: Boolean,
+)
+
 data class SemesterConfig(
     val semesterLabel: String = "Semester 6",
     val semesterStartIso: String = "2027-02-08",
@@ -45,13 +54,20 @@ data class SemesterConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,
     val bentoExpanded: Boolean = true,
-)
+) {
+    fun withSemester(semester: SemesterEntity): SemesterConfig = copy(
+        semesterLabel = semester.name,
+        semesterStartIso = semester.startDateIso,
+        totalWeeks = semester.totalWeeks.coerceIn(1, 52),
+    )
+}
 
 class SemesterPreferencesRepository(private val context: Context) {
     private object Keys {
         val SEMESTER_LABEL = stringPreferencesKey("semester_label")
         val SEMESTER_START_ISO = stringPreferencesKey("semester_start_iso")
         val TOTAL_WEEKS = intPreferencesKey("total_weeks")
+        val LEGACY_SEMESTER_MIGRATED_V2 = booleanPreferencesKey("legacy_semester_migrated_v2")
         val DIGEST_ENABLED = booleanPreferencesKey("digest_enabled")
         val DIGEST_HOUR = intPreferencesKey("digest_hour")
         val DIGEST_MINUTE = intPreferencesKey("digest_minute")
@@ -86,6 +102,22 @@ class SemesterPreferencesRepository(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             bentoExpanded = prefs[Keys.BENTO_EXPANDED] ?: true,
         )
+    }
+
+    suspend fun readLegacySemesterPrefs(): LegacySemesterPrefs {
+        val prefs = context.assignmentPrefsDataStore.data.first()
+        return LegacySemesterPrefs(
+            label = prefs[Keys.SEMESTER_LABEL],
+            startIso = prefs[Keys.SEMESTER_START_ISO],
+            totalWeeks = prefs[Keys.TOTAL_WEEKS],
+            alreadyMigrated = prefs[Keys.LEGACY_SEMESTER_MIGRATED_V2] ?: false,
+        )
+    }
+
+    suspend fun markLegacySemesterMigrated() {
+        context.assignmentPrefsDataStore.edit { prefs ->
+            prefs[Keys.LEGACY_SEMESTER_MIGRATED_V2] = true
+        }
     }
 
     suspend fun updateSemesterConfig(

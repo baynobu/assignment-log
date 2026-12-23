@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.ui.AppUiState
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.TaskCard
 import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 
@@ -35,6 +36,7 @@ fun GroupPblScreen(
     onToggleTaskDone: (Long, Boolean) -> Unit,
     onOpenTaskDetail: (Long) -> Unit,
     onQuickAddGroupTask: () -> Unit,
+    onReturnToActiveSemester: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = extendedColors()
@@ -65,10 +67,22 @@ fun GroupPblScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = onQuickAddGroupTask) {
-                    Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
-                    Text("Tugas PBL")
+                if (!state.isViewingArchive) {
+                    Button(onClick = onQuickAddGroupTask) {
+                        Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                        Text("Tugas PBL")
+                    }
                 }
+            }
+        }
+
+        if (state.isViewingArchive) {
+            item {
+                ArchiveModeBanner(
+                    semesterName = state.semesterConfig.semesterLabel,
+                    activeSemesterName = state.activeSemester?.name,
+                    onReturnToActive = onReturnToActiveSemester,
+                )
             }
         }
 
@@ -125,6 +139,7 @@ fun GroupPblScreen(
                         urgencyLevel = state.urgencyByTaskId[item.task.id]?.level,
                         onToggleDone = { checked -> onToggleTaskDone(item.task.id, checked) },
                         onClick = { onOpenTaskDetail(item.task.id) },
+                        readOnly = state.isViewingArchive,
                     )
                 }
             }

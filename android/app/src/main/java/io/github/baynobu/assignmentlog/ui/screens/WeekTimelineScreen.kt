@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.baynobu.assignmentlog.core.MaterialKind
 import io.github.baynobu.assignmentlog.ui.AppUiState
+import io.github.baynobu.assignmentlog.ui.components.ArchiveModeBanner
 import io.github.baynobu.assignmentlog.ui.components.TaskCard
 import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
@@ -71,6 +72,8 @@ fun WeekTimelineScreen(
     onOpenTaskDetail: (Long) -> Unit,
     onOpenMaterial: (Long) -> Unit,
     onAddInsight: (title: String, content: String, weekNumber: Int) -> Unit,
+    onOpenSemesterSwitcher: () -> Unit,
+    onReturnToActiveSemester: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -120,11 +123,15 @@ fun WeekTimelineScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpenSemesterSwitcher),
+                ) {
                     Text(
-                        text = state.semesterConfig.semesterLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "${state.semesterConfig.semesterLabel} ▾",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
                         text = "Timeline 1–$totalWeeks Minggu",
@@ -159,6 +166,16 @@ fun WeekTimelineScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (state.isViewingArchive) {
+            item {
+                ArchiveModeBanner(
+                    semesterName = state.semesterConfig.semesterLabel,
+                    activeSemesterName = state.activeSemester?.name,
+                    onReturnToActive = onReturnToActiveSemester,
+                )
             }
         }
 
@@ -363,6 +380,7 @@ fun WeekTimelineScreen(
                     urgencyLevel = state.urgencyByTaskId[item.task.id]?.level,
                     onToggleDone = { checked -> onToggleTaskDone(item.task.id, checked) },
                     onClick = { onOpenTaskDetail(item.task.id) },
+                    readOnly = state.isViewingArchive,
                 )
             }
         }
@@ -379,13 +397,15 @@ fun WeekTimelineScreen(
                     text = "Catatan / Insight Dosen",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 )
-                TextButton(onClick = { showInsightDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text("Tambah Insight")
+                if (!state.isViewingArchive) {
+                    TextButton(onClick = { showInsightDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text("Tambah Insight")
+                    }
                 }
             }
         }

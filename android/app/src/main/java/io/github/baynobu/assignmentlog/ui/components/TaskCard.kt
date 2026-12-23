@@ -54,6 +54,7 @@ fun TaskCard(
     onToggleDone: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val task = item.task
     val extended = extendedColors()
@@ -107,7 +108,8 @@ fun TaskCard(
             ) {
                 Checkbox(
                     checked = task.isDone,
-                    onCheckedChange = onToggleDone,
+                    onCheckedChange = if (readOnly) null else onToggleDone,
+                    enabled = !readOnly,
                 )
                 Column(
                     modifier = Modifier
