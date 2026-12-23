@@ -23,6 +23,8 @@ import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal fun mergeLegacyPrefsIntoInitialSemester(
     initialSemester: SemesterEntity,
@@ -48,6 +50,8 @@ class AssignmentRepository(
     private val onRemindersInvalidated: suspend () -> Unit = {},
     private val onWidgetInvalidated: suspend () -> Unit = {},
 ) {
+    private val initMutex = Mutex()
+
     val semesterConfig: Flow<SemesterConfig> = prefs.semesterConfig
     val allSemesterSummaries: Flow<List<SemesterSummaryRow>> =
         db.semesterDao().observeAllSemesterSummaries()
@@ -87,7 +91,7 @@ class AssignmentRepository(
      * Guarantees at least 1 active semester exists in Room and runs a one-time sync
      * of legacy v0.1.0 DataStore semester preferences into semesters.id = 1.
      */
-    suspend fun ensureSemestersInitialized(): SemesterEntity {
+    suspend fun ensureSemestersInitialized(): SemesterEntity = initMutex.withLock {
         val dao = db.semesterDao()
         var active = dao.getActiveSemesterSnapshot()
 
@@ -135,10 +139,10 @@ class AssignmentRepository(
                 dao.updateSemester(merged)
             }
             prefs.markLegacySemesterMigrated()
-            return dao.getActiveSemesterSnapshot() ?: merged ?: resolvedActive
+            return@withLock dao.getActiveSemesterSnapshot() ?: merged ?: resolvedActive
         }
 
-        return resolvedActive
+        resolvedActive
     }
 
     suspend fun getActiveSemesterSnapshot(): SemesterEntity {

@@ -131,23 +131,32 @@ private fun AssignmentLogRoot(
 
     LaunchedEffect(externalOpenTaskId, state.isLoaded) {
         if (externalOpenTaskId != null && state.isLoaded) {
+            if (state.isManualOnboardingPreview) {
+                viewModel.dismissManualOnboarding()
+            }
             viewModel.focusSemesterForTask(externalOpenTaskId)
             selectedTaskId = externalOpenTaskId
             selectedMaterialId = null
             showSettings = false
+            showSemesterSwitcher = false
+            showCreateSemesterDialog = false
             quickAddMode = null
             onConsumeExternalTaskId()
         }
     }
 
-    LaunchedEffect(externalOpenQuickAdd, state.isLoaded, state.shouldShowOnboarding) {
-        if (externalOpenQuickAdd && state.isLoaded && !state.shouldShowOnboarding) {
+    LaunchedEffect(externalOpenQuickAdd, state.isLoaded, state.shouldShowOnboarding, state.isManualOnboardingPreview) {
+        if (externalOpenQuickAdd && state.isLoaded && (!state.shouldShowOnboarding || state.isManualOnboardingPreview)) {
+            if (state.isManualOnboardingPreview) {
+                viewModel.dismissManualOnboarding()
+            }
             viewModel.returnToActiveSemester()
             activeTab = AppTab.LOG
             selectedTaskId = null
             selectedMaterialId = null
             showSettings = false
             showSemesterSwitcher = false
+            showCreateSemesterDialog = false
             quickAddMode = WorkMode.INDIVIDUAL
             onConsumeExternalQuickAdd()
         }
@@ -167,9 +176,9 @@ private fun AssignmentLogRoot(
             BackHandler { viewModel.dismissManualOnboarding() }
         }
         OnboardingScreen(
-            initialSemesterLabel = state.semesterConfig.semesterLabel,
-            initialSemesterStartIso = state.semesterConfig.semesterStartIso,
-            initialTotalWeeks = state.semesterConfig.totalWeeks,
+            initialSemesterLabel = state.activeSemester?.name ?: state.semesterConfig.semesterLabel,
+            initialSemesterStartIso = state.activeSemester?.startDateIso ?: state.semesterConfig.semesterStartIso,
+            initialTotalWeeks = state.activeSemester?.totalWeeks ?: state.semesterConfig.totalWeeks,
             currentThemeMode = state.semesterConfig.themeMode,
             isManualPreview = state.isManualOnboardingPreview,
             onSelectThemeMode = viewModel::updateThemeMode,

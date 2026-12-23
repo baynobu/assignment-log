@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6C Selesai — Menunggu PR & Merge Manual ke `develop`**)
+- **Fase Aktif:** Fase 6 — Evolusi `v0.2.0` & Field Test (**Sub-Fase 6D Persiapan Rilis `v0.2.0` Selesai — Menunggu Uji Upgrade HP Fisik, Signing & PR Manual**)
 - **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR #12 (`feat/phase6b-multi-semester` → `develop`, `bf2e30d`) sudah di-merge. Branch kerja **`feat/phase6c-home-widget`** bercabang dari `develop` berisi implementasi lengkap Sub-Fase 6C (Widget Layar Utama Android *Hari Ini & Deadline Terdekat*) dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`).
-- **Branch Aktif:** `feat/phase6c-home-widget`
+- **Status Git:** PR #13 (`feat/phase6c-home-widget` → `develop`, `7e738a3`) sudah di-merge. Branch kerja **`chore/phase6d-v0.2-release`** bercabang dari `develop` berisi hardening hasil audit Fase 6, guard CI `v0.2.0`, bump versi ke **`0.2.0`** (`versionCode = 2`), dan pembaruan dokumentasi rilis, sudah di-push ke `origin` (menunggu uji HP fisik & PR/merge manual ke `develop` → `main`).
+- **Branch Aktif:** `chore/phase6d-v0.2-release`
 
 ---
 
@@ -107,6 +107,12 @@
   - **Hasil Verifikasi:**
     - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warnings, `cargo test --all-targets --locked` **38/38 passed**.
     - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, 0 lint warnings pada seluruh file widget, 0 Kotlin compiler warnings, **36/36 unit tests passed** termasuk 5 tes baru di `WidgetSnapshotBuilderTest`, zero `android.util.Log`/`println` di main, 0 izin baru, `app-debug.apk` = **28.75 MB**, **`app-release-unsigned.apk` = 9.13 MB** — hanya +20 KB dari Fase 6B).
+- **Fase 6D — Persiapan Rilis, Audit Hardening & Bump Versi `v0.2.0` (`chore/phase6d-v0.2-release`) selesai & terverifikasi:**
+  - **Hardening Hasil Audit Fase 6 (`AssignmentRepository.kt`, `MainActivity.kt`, `.github/workflows/ci.yml`):** Serialisasi `ensureSemestersInitialized()` dengan `Mutex` agar startup bersamaan (`AssignmentLogApp`, `MainViewModel`, `ShareCaptureActivity`, `WidgetActionReceiver`) tidak pernah race saat migrasi satu kali preferensi legacy `v0.1.0 → v0.2.0`; reset penuh `showSemesterSwitcher`/`showCreateSemesterDialog` & manual onboarding preview saat deep-link widget/notifikasi; inisialisasi form `OnboardingScreen` dari Semester Aktif; serta penambahan guard CI `security-hygiene` untuk memastikan `WidgetActionReceiver` & `ReminderReceiver` tetap `android:exported="false"` dan `fallbackToDestructiveMigration` tidak pernah masuk codebase.
+  - **Version Bump & Dokumentasi Rilis (`android/app/build.gradle.kts`, `rust/assignment-core/Cargo.toml`, `rust/Cargo.lock`, `README.md`, `docs/04-roadmap.md`):** Menaikkan versi ke **`0.2.0`** (`versionCode = 2`, `versionName = "0.2.0"`, crate `assignment-core 0.2.0` tersinkron di `Cargo.lock`) dan memperbarui `README.md` untuk seluruh fitur & profil build `v0.2.0`.
+  - **Hasil Verifikasi:**
+    - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warnings, `cargo test --all-targets --locked` **38/38 passed**.
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, **36/36 unit tests passed**, zero `android.util.Log`/`println`/`fallbackToDestructiveMigration` di main, zero file sensitif terlacak, `app-debug.apk` = **28.27 MB**, **`app-release-unsigned.apk` = 9.13 MB**).
 
 ---
 
@@ -137,11 +143,11 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Review & buka PR `feat/phase6c-home-widget` → `develop` di GitHub, pastikan CI hijau, lalu merge ke `develop`.
-2. **Mulai Sub-Fase 6D (`chore/phase6d-v0.2-release` dari `develop`):**
-   - Uji upgrade langsung APK release di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2`, onboarding tidak mengganggu user lama, dan semua fitur `v0.2.0`—Light/Dark mode, Bento filter/collapse, Kapsul Minggu, Multi-Semester Arsip, Widget 4×2 resize + centang + tombol `+`—berfungsi mulus).
-   - Patch friksi/bug kecil yang ditemukan saat uji lapangan.
-   - Naikkan `versionCode = 2` & `versionName = "0.2.0"`, perbarui `README.md`, `docs/04-roadmap.md`, dan `HANDOFF.md`, lalu rilis **`v0.2.0`** via PR `develop` → `main` dan GitHub Release.
+1. *(Manual di HP fisik)* Tandatangani `android\app\build\outputs\apk\release\app-release-unsigned.apk` dengan keystore luar repo (`%USERPROFILE%\.android-keys\assignment-log-release.jks`) → `assignment-log-v0.2.0-release.apk`, lalu uji **upgrade langsung di atas `v0.1.0`** pada HP Android fisik:
+   - Pastikan seluruh tugas, checklist, matkul, milestone, dan file PDF dari `v0.1.0` utuh pasca migrasi `v1 → v2`, label/tanggal kustom DataStore tersinkron, dan Onboarding tidak muncul untuk user upgrade.
+   - Uji Light/Dark Mode (termasuk toggle cepat beranda & status bar), Bento 2×2 (filter + collapse), Kapsul Minggu vertikal, Buat/Arsip Semester (Mode Arsip read-only + PDF/`Copy Markdown` tetap jalan), serta Widget 4×2 (resize 4–6 baris, centang selesai 1 ketuk, tombol `+`, dan pasca-reboot).
+2. *(Bila ada temuan friksi/bug dari uji lapangan)* Laporkan di sesi berikutnya untuk patch cepat di `chore/phase6d-v0.2-release` sebelum merge.
+3. *(Manual oleh user saat uji lapangan hijau)* Buka PR `chore/phase6d-v0.2-release` → `develop` (pastikan CI hijau), merge ke `develop`, lalu buka PR `develop` → `main`, merge, dan publikasikan GitHub Release **`v0.2.0`** dengan asset `assignment-log-v0.2.0-release.apk`.
 
 ---
 
@@ -159,3 +165,4 @@
 | 2026-12-23 | Fase 6A (`feat/phase6a-ui-redesign-theme`): implementasi `ThemeMode` (`SYSTEM`/`LIGHT`/`DARK`), `onboardingCompleted` (+ upgrade guard `v0.1.0`), `bentoExpanded`, palet Indigo–Violet + `LocalExtendedColors` & sync `enableEdgeToEdge`, `OnboardingScreen` (Artboard 1), `AppBottomNavBar` kustom, redesign `LogScreen` (Hero Card + Bento 2×2 collapsible + kartu Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3), kartu **Tampilan & Tema** di `SettingsScreen`, dan `ThemeAndLogFilterTest` | Rust: 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 26/26 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 6B (`feat/phase6b-multi-semester`): Room DB `v2` (`SemesterEntity`, `SemesterSummaryRow`, `SemesterDao`, `semesterId` FK + `exportSchema = true` `2.json`), `MIGRATION_1_2` zero-data-loss (TEMP snapshot + safe FK drop order), sinkronisasi satu kali DataStore legacy → `semesters.id = 1`, isolasi `AlarmScheduler` & `ShareCaptureActivity` ke Semester Aktif, `MainViewModel` (`activeSemester` vs `viewedSemester` + deep-link safety + write guard arsip), UI `SemesterSwitcherSheet` + `ArchiveModeBanner` + **Kelola Semester** di `SettingsScreen`, serta `MultiSemesterAndMigrationTest` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 31/31 passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.11 MB`**) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 6C (`feat/phase6c-home-widget`): Native Home Screen Widget (*Hari Ini & Deadline Terdekat*) via `AppWidgetProvider` + Material 3 `RemoteViews` (0 dep baru, 0 izin baru); `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`, 4–6 baris resizable) + `WidgetSnapshotBuilderTest`, layout Indigo–Violet Light/Dark + Android 12+ rounded corners, `TodayDeadlineWidgetProvider`, `WidgetActionReceiver` (`android:exported="false"`), `TodayDeadlineWidgetUpdater`, trigger sinkronisasi (`AssignmentLogApp`/`AssignmentRepository`/`BootReceiver`/`ReminderReceiver`), dan deep-link `MainActivity.EXTRA_OPEN_QUICK_ADD` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors (0 widget warnings), `testDebugUnitTest` 36/36 passed, `assembleDebug` (`28.75 MB`), `assembleRelease` (**`9.13 MB`**) BUILD SUCCESSFUL |
+| 2026-12-23 | Fase 6D (`chore/phase6d-v0.2-release`): Audit & hardening prarilis `v0.2.0` (`Mutex` serialisasi migrasi startup semester di `AssignmentRepository`, reset modal deep-link & inisialisasi onboarding dari Semester Aktif di `MainActivity`, guard CI `v0.2.0` untuk `exported="false"` receiver & larangan `fallbackToDestructiveMigration`), version bump ke **`0.2.0`** (`versionCode = 2`, `assignment-core 0.2.0` + `Cargo.lock`), dan pembaruan `README.md`, `docs/04-roadmap.md`, serta `HANDOFF.md` | Rust: `fmt`/`clippy` OK, 38/38 passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` 36/36 passed, `assembleDebug` (`28.27 MB`), `assembleRelease` (**`9.13 MB`**) BUILD SUCCESSFUL |

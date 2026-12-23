@@ -101,10 +101,11 @@ Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.m
 - [x] Hubungkan trigger pembaruan ke `AssignmentLogApp`/`AssignmentRepository`, `BootReceiver`, `ReminderReceiver`, serta tambah `EXTRA_OPEN_QUICK_ADD` di `MainActivity`.
 - [x] **Done Criteria:** 0 izin baru & 0 dependensi baru; `WidgetSnapshotBuilderTest` (5/5), `testDebugUnitTest` (36/36), `lintDebug` (0 error & 0 warning di file widget), `lintVitalRelease`, `assembleDebug` (`28.75 MB`), dan `assembleRelease` (**`9.13 MB`**, +20 KB dari 6B) hijau.
 
-### 6D — Field Test & Rilis `v0.2.0` (`chore/phase6d-v0.2-release`)
-- [ ] Uji upgrade langsung di atas `v0.1.0` pada HP Android fisik (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2` dan onboarding tidak mengganggu user lama).
-- [ ] Pemakaian nyata minggu pertama kuliah; kumpulkan & perbaiki bug/friksi kecil di `HANDOFF.md` atau GitHub Issues.
-- [ ] Naikkan `versionCode = 2` / `versionName = "0.2.0"`, lengkapi `README.md`, dan rilis `v0.2.0`.
+### 6D — Field Test & Rilis `v0.2.0` (`chore/phase6d-v0.2-release`) 🔄
+- [x] Audit kode Fase 6A–6C & jalur upgrade `v0.1.0 → v0.2.0`: serialisasi `Mutex` pada `ensureSemestersInitialized()`, reset modal penuh saat deep-link widget/notifikasi & inisialisasi preview onboarding dari Semester Aktif, serta penambahan guard CI (`WidgetActionReceiver`/`ReminderReceiver` `exported="false"` & larangan `fallbackToDestructiveMigration`).
+- [x] Naikkan `versionCode = 2` / `versionName = "0.2.0"` (`android/app/build.gradle.kts` & `rust/assignment-core/Cargo.toml` + `Cargo.lock`), perbarui `README.md`, dan verifikasi penuh (`38/38` Rust tests, `36/36` Android tests, `lintDebug`/`lintVitalRelease` 0 errors, `app-release-unsigned.apk` = `9.13 MB`).
+- [ ] *(Manual di HP fisik)* Tandatangani APK `v0.2.0` dengan keystore luar repo & uji upgrade langsung di atas `v0.1.0` (pastikan data & PDF Semester 6 utuh pasca migrasi `v1 → v2`, onboarding tidak mengganggu user lama, serta fitur tema/Bento/kapsul minggu/multi-semester arsip/widget berjalan mulus).
+- [ ] *(Manual)* Merge PR `chore/phase6d-v0.2-release` → `develop` → `main` & publikasikan GitHub Release **`v0.2.0`**.
 
 ---
 
