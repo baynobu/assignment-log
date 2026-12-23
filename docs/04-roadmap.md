@@ -87,12 +87,12 @@ Spesifikasi lengkap & arsitektur `v0.2.0` terdokumentasi di `docs/05-v0.2-spec.m
 - [x] Redesign `LogScreen` (header bersih + toggle cepat tema, Hero Card gradien, Bento Grid 2×2 collapsible & interaktif filter, kartu tugas gaya Opsi A), `WeekTimelineScreen` (kapsul minggu vertikal Artboard 3 + auto-scroll), `AppBottomNavBar` kustom, kartu **Tampilan & Tema** di `SettingsScreen`, dan selaraskan layar lain.
 - [x] **Done Criteria:** `lintDebug`, `testDebugUnitTest` (26/26 passed), `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.07 MB`**, +0.04 MB) hijau; 0 dependensi baru.
 
-### 6B — Multi-Semester Aktif & Arsip (`feat/phase6b-multi-semester`)
-- [ ] Tambah `SemesterEntity` (`semesters`), `SemesterSummaryRow`, `SemesterDao`, dan kolom `semesterId` + FK/index pada `courses`, `tasks`, `materials`, `milestones` (Room DB `version = 2`, `exportSchema = true`).
-- [ ] Implementasi `MIGRATION_1_2` (table-rebuild zero-data-loss) + `SeedInitialSemesterCallback` + sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
-- [ ] Scope seluruh DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety).
-- [ ] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen` (selaras desain Vibrant Calm).
-- [ ] **Done Criteria:** Unit test `MIGRATION_1_2` & isolasi multi-semester hijau; `lintDebug`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease` hijau.
+### 6B — Multi-Semester Aktif & Arsip (`feat/phase6b-multi-semester`) (23 Des 2026) ✅
+- [x] Tambah `SemesterEntity` (`semesters`), `SemesterSummaryRow`, `SemesterDao`, dan kolom `semesterId` + FK/index pada `courses`, `tasks`, `materials`, `milestones` (Room DB `version = 2`, `exportSchema = true`).
+- [x] Implementasi `MIGRATION_1_2` (table-rebuild zero-data-loss via TEMP snapshots & safe FK drop order) + `SeedInitialSemesterCallback` + sinkronisasi satu kali DataStore legacy → Room `semesters.id = 1`.
+- [x] Scope seluruh DAO, `AssignmentRepository`, `AlarmScheduler`, `ShareCaptureActivity`, dan `MainViewModel` (`activeSemesterId` vs `viewedSemesterId` + deep-link safety + write guard arsip).
+- [x] Tambah UI `SemesterSwitcherSheet`, **Banner Mode Arsip (hanya-baca)**, dan kartu **Kelola Semester** di `SettingsScreen` (selaras desain Vibrant Calm).
+- [x] **Done Criteria:** Unit test `MultiSemesterAndMigrationTest` (`MIGRATION_1_2` tervalidasi 1:1 terhadap `2.json` & isolasi multi-semester) hijau; `lintDebug`, `lintVitalRelease`, `testDebugUnitTest` (31/31 passed), `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.11 MB`**) hijau.
 
 ### 6C — Widget Layar Utama Android (`feat/phase6c-home-widget`)
 - [ ] Tambah `WidgetSnapshotBuilder` (re-use Rust `compute_week_plan` + `compute_tasks_urgency`) + unit test `WidgetSnapshotBuilderTest`.
