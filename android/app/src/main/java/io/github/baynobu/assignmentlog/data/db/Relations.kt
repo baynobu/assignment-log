@@ -36,3 +36,12 @@ data class TaskWithDetails(
     val totalChecklistCount: Int
         get() = checklist.size
 }
+
+data class SemesterSummaryRow(
+    @Embedded val semester: SemesterEntity,
+    val totalTasks: Int,
+    val completedTasks: Int,
+    val groupPblTasks: Int,
+    val courseCount: Int,
+    val materialCount: Int,
+)

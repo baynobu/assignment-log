@@ -61,7 +61,9 @@ import io.github.baynobu.assignmentlog.core.RustCoreBridge
 import io.github.baynobu.assignmentlog.core.TaskType
 import io.github.baynobu.assignmentlog.core.WeekPlanRequestDto
 import io.github.baynobu.assignmentlog.core.WorkMode
+import io.github.baynobu.assignmentlog.data.db.AssignmentDatabase
 import io.github.baynobu.assignmentlog.data.db.CourseEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.network.WebModuleFetcher
 import io.github.baynobu.assignmentlog.pdf.ImportedPdfResult
@@ -70,7 +72,6 @@ import io.github.baynobu.assignmentlog.ui.screens.WeekAndCoursePickerRow
 import io.github.baynobu.assignmentlog.ui.theme.AssignmentLogTheme
 import io.github.baynobu.assignmentlog.ui.theme.resolveIsDarkTheme
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private sealed interface IncomingShare {
@@ -162,7 +163,19 @@ private fun ShareCaptureScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var config by remember { mutableStateOf(SemesterConfig()) }
+    var activeSemester by remember {
+        mutableStateOf(
+            SemesterEntity(
+                id = AssignmentDatabase.DEFAULT_SEMESTER_ID,
+                name = AssignmentDatabase.DEFAULT_SEMESTER_NAME,
+                startDateIso = AssignmentDatabase.DEFAULT_SEMESTER_START_ISO,
+                totalWeeks = AssignmentDatabase.DEFAULT_SEMESTER_TOTAL_WEEKS,
+                isActive = true,
+                isArchived = false,
+                createdAtEpochMs = 0L,
+            )
+        )
+    }
     var courses by remember { mutableStateOf<List<CourseEntity>>(emptyList()) }
     var isLoadingInit by remember { mutableStateOf(true) }
 
@@ -203,20 +216,20 @@ private fun ShareCaptureScreen(
     }
 
     LaunchedEffect(incoming) {
-        val loadedConfig = app.repository.semesterConfig.first()
-        val loadedCourses = app.repository.activeCourses.first()
-        config = loadedConfig
+        val loadedSemester = app.repository.ensureSemestersInitialized()
+        val loadedCourses = app.repository.getActiveCoursesSnapshot(loadedSemester.id)
+        activeSemester = loadedSemester
         courses = loadedCourses
 
         val todayIso = DateFormatters.todayIso()
         val weekPlan = RustCoreBridge.computeWeekPlan(
             WeekPlanRequestDto(
-                semesterStartIso = loadedConfig.semesterStartIso,
+                semesterStartIso = loadedSemester.startDateIso,
                 todayIso = todayIso,
-                totalWeeks = loadedConfig.totalWeeks,
+                totalWeeks = loadedSemester.totalWeeks,
             )
         ).getOrNull()
-        val focusWeek = (weekPlan?.focusWeek ?: 1).coerceIn(1, loadedConfig.totalWeeks)
+        val focusWeek = (weekPlan?.focusWeek ?: 1).coerceIn(1, loadedSemester.totalWeeks)
         weekNumber = focusWeek
 
         when (incoming) {
@@ -243,8 +256,8 @@ private fun ShareCaptureScreen(
                     QuickParseRequestDto(
                         rawText = incoming.fullText,
                         todayIso = todayIso,
-                        semesterStartIso = loadedConfig.semesterStartIso,
-                        totalWeeks = loadedConfig.totalWeeks,
+                        semesterStartIso = loadedSemester.startDateIso,
+                        totalWeeks = loadedSemester.totalWeeks,
                         knownCourses = loadedCourses.map {
                             KnownCourseDto(it.id, it.name, it.shortCode)
                         },
@@ -252,7 +265,7 @@ private fun ShareCaptureScreen(
                 ).getOrNull()
                 if (parsed != null) {
                     courseId = parsed.matchedCourseId
-                    weekNumber = (parsed.weekNumber ?: focusWeek).coerceIn(1, loadedConfig.totalWeeks)
+                    weekNumber = (parsed.weekNumber ?: focusWeek).coerceIn(1, loadedSemester.totalWeeks)
                     workMode = parsed.workMode
                     taskType = parsed.taskType
                     deadlineIso = parsed.deadlineIso.orEmpty()
@@ -265,8 +278,8 @@ private fun ShareCaptureScreen(
                     QuickParseRequestDto(
                         rawText = incoming.text,
                         todayIso = todayIso,
-                        semesterStartIso = loadedConfig.semesterStartIso,
-                        totalWeeks = loadedConfig.totalWeeks,
+                        semesterStartIso = loadedSemester.startDateIso,
+                        totalWeeks = loadedSemester.totalWeeks,
                         knownCourses = loadedCourses.map {
                             KnownCourseDto(it.id, it.name, it.shortCode)
                         },
@@ -275,7 +288,7 @@ private fun ShareCaptureScreen(
                 if (parsed != null) {
                     title = parsed.cleanTitle
                     courseId = parsed.matchedCourseId
-                    weekNumber = (parsed.weekNumber ?: focusWeek).coerceIn(1, loadedConfig.totalWeeks)
+                    weekNumber = (parsed.weekNumber ?: focusWeek).coerceIn(1, loadedSemester.totalWeeks)
                     workMode = parsed.workMode
                     taskType = parsed.taskType
                     deadlineIso = parsed.deadlineIso.orEmpty()
@@ -290,7 +303,16 @@ private fun ShareCaptureScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Simpan ke assignment-log") },
+                title = {
+                    Column {
+                        Text("Simpan ke assignment-log")
+                        Text(
+                            text = "Semester Aktif: ${activeSemester.name}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(imageVector = Icons.Outlined.Close, contentDescription = "Tutup")
@@ -413,7 +435,7 @@ private fun ShareCaptureScreen(
 
                 WeekAndCoursePickerRow(
                     weekNumber = weekNumber,
-                    totalWeeks = config.totalWeeks,
+                    totalWeeks = activeSemester.totalWeeks,
                     onWeekChange = { weekNumber = it },
                     courses = courses,
                     selectedCourseId = courseId,
@@ -496,9 +518,11 @@ private fun ShareCaptureScreen(
                         isSaving = true
                         scope.launch {
                             val todayIso = DateFormatters.todayIso()
+                            val targetSemesterId = activeSemester.id
                             when (mode) {
                                 CaptureMode.TASK -> {
                                     app.repository.createTask(
+                                        semesterId = targetSemesterId,
                                         title = title.trim(),
                                         notes = notesOrMarkdown.trim(),
                                         courseId = courseId,
@@ -509,11 +533,12 @@ private fun ShareCaptureScreen(
                                         groupName = groupName,
                                         taskType = taskType,
                                     )
-                                    onDone("Tugas tersimpan ke assignment-log")
+                                    onDone("Tugas tersimpan ke ${activeSemester.name}")
                                 }
 
                                 CaptureMode.WEB_MODULE -> {
                                     app.repository.saveMaterial(
+                                        semesterId = targetSemesterId,
                                         title = title.trim().ifEmpty { "Modul Web Minggu $weekNumber" },
                                         courseId = courseId,
                                         weekNumber = weekNumber,
@@ -528,6 +553,7 @@ private fun ShareCaptureScreen(
                                     val pdf = importedPdf ?: return@launch
                                     val linkedTaskId = if (alsoCreateTaskForPdf) {
                                         app.repository.createTask(
+                                            semesterId = targetSemesterId,
                                             title = title.trim(),
                                             notes = "Lampiran PDF dari Share Sheet.",
                                             courseId = courseId,
@@ -542,6 +568,7 @@ private fun ShareCaptureScreen(
                                         null
                                     }
                                     app.repository.saveMaterial(
+                                        semesterId = targetSemesterId,
                                         title = title.trim(),
                                         courseId = courseId,
                                         weekNumber = weekNumber,
@@ -553,7 +580,7 @@ private fun ShareCaptureScreen(
                                     pdfSavedSuccessfully = true
                                     onDone(
                                         if (linkedTaskId != null) {
-                                            "PDF & tugas baru tersimpan offline"
+                                            "PDF & tugas baru tersimpan ke ${activeSemester.name}"
                                         } else {
                                             "PDF tersimpan offline di tab Materi"
                                         }
@@ -562,6 +589,7 @@ private fun ShareCaptureScreen(
 
                                 CaptureMode.INSIGHT -> {
                                     app.repository.addLecturerInsight(
+                                        semesterId = targetSemesterId,
                                         title = title.trim().ifEmpty {
                                             notesOrMarkdown.trim().take(48)
                                         },

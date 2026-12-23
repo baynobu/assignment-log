@@ -77,7 +77,12 @@ object AlarmScheduler {
         val db = AssignmentDatabase.getInstance(appContext)
         val prefsRepo = SemesterPreferencesRepository(appContext)
         val config = prefsRepo.semesterConfig.first()
-        val tasks = db.taskDao().getAllTasksSnapshot()
+        val activeSemester = db.semesterDao().getActiveSemesterSnapshot()
+        val tasks = if (activeSemester != null) {
+            db.taskDao().getTasksSnapshotForSemester(activeSemester.id)
+        } else {
+            emptyList()
+        }
         val nowMs = System.currentTimeMillis()
 
         val request = ReminderRequestDto(

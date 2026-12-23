@@ -10,14 +10,37 @@ import io.github.baynobu.assignmentlog.data.db.AssignmentDatabase
 import io.github.baynobu.assignmentlog.data.db.CourseEntity
 import io.github.baynobu.assignmentlog.data.db.MaterialEntity
 import io.github.baynobu.assignmentlog.data.db.MilestoneEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterEntity
+import io.github.baynobu.assignmentlog.data.db.SemesterSummaryRow
 import io.github.baynobu.assignmentlog.data.db.TaskChecklistItemEntity
 import io.github.baynobu.assignmentlog.data.db.TaskEntity
 import io.github.baynobu.assignmentlog.data.db.TaskMaterialCrossRef
 import io.github.baynobu.assignmentlog.data.db.TaskWithDetails
+import io.github.baynobu.assignmentlog.data.prefs.LegacySemesterPrefs
 import io.github.baynobu.assignmentlog.data.prefs.SemesterConfig
 import io.github.baynobu.assignmentlog.data.prefs.SemesterPreferencesRepository
 import io.github.baynobu.assignmentlog.data.prefs.ThemeMode
+import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
+import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 import kotlinx.coroutines.flow.Flow
+
+internal fun mergeLegacyPrefsIntoInitialSemester(
+    initialSemester: SemesterEntity,
+    legacy: LegacySemesterPrefs,
+): SemesterEntity? {
+    if (legacy.alreadyMigrated) return null
+    val cleanLabel = legacy.label?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanStart = legacy.startIso?.trim()?.takeIf { DateFormatters.isValidIsoDate(it) }
+    val cleanWeeks = legacy.totalWeeks?.takeIf { it in 1..52 }
+    if (cleanLabel == null && cleanStart == null && cleanWeeks == null) return null
+
+    val updated = initialSemester.copy(
+        name = cleanLabel ?: initialSemester.name,
+        startDateIso = cleanStart ?: initialSemester.startDateIso,
+        totalWeeks = cleanWeeks ?: initialSemester.totalWeeks,
+    )
+    return if (updated != initialSemester) updated else null
+}
 
 class AssignmentRepository(
     private val db: AssignmentDatabase,
@@ -25,28 +48,188 @@ class AssignmentRepository(
     private val onRemindersInvalidated: suspend () -> Unit = {},
 ) {
     val semesterConfig: Flow<SemesterConfig> = prefs.semesterConfig
-    val activeCourses: Flow<List<CourseEntity>> = db.courseDao().observeActiveCourses()
-    val allCourses: Flow<List<CourseEntity>> = db.courseDao().observeAllCourses()
-    val allTasks: Flow<List<TaskWithDetails>> = db.taskDao().observeAllTasksWithDetails()
-    val milestones: Flow<List<MilestoneEntity>> = db.milestoneDao().observeMilestones()
-    val allMaterials: Flow<List<MaterialEntity>> = db.materialDao().observeAllMaterials()
+    val allSemesterSummaries: Flow<List<SemesterSummaryRow>> =
+        db.semesterDao().observeAllSemesterSummaries()
+    val activeSemester: Flow<SemesterEntity?> = db.semesterDao().observeActiveSemester()
+
+    fun observeActiveCourses(semesterId: Long): Flow<List<CourseEntity>> =
+        db.courseDao().observeActiveCourses(semesterId)
+
+    fun observeAllCourses(semesterId: Long): Flow<List<CourseEntity>> =
+        db.courseDao().observeAllCourses(semesterId)
+
+    fun observeAllTasks(semesterId: Long): Flow<List<TaskWithDetails>> =
+        db.taskDao().observeAllTasksWithDetails(semesterId)
+
+    fun observeMilestones(semesterId: Long): Flow<List<MilestoneEntity>> =
+        db.milestoneDao().observeMilestones(semesterId)
+
+    fun observeAllMaterials(semesterId: Long): Flow<List<MaterialEntity>> =
+        db.materialDao().observeAllMaterials(semesterId)
 
     fun observeTask(taskId: Long): Flow<TaskWithDetails?> =
         db.taskDao().observeTaskWithDetailsById(taskId)
 
-    suspend fun ensureDefaultMilestonesSeeded() {
-        if (db.milestoneDao().countMilestones() == 0) {
-            db.milestoneDao().insertAll(AssignmentDatabase.DEFAULT_MILESTONES)
+    suspend fun getActiveCoursesSnapshot(semesterId: Long): List<CourseEntity> =
+        db.courseDao().getActiveCoursesSnapshot(semesterId)
+
+    suspend fun getTaskSemesterId(taskId: Long): Long? =
+        db.taskDao().getTaskSemesterId(taskId)
+
+    suspend fun hasAnyDataAcrossAllSemesters(): Boolean {
+        return db.taskDao().countAllTasks() > 0 ||
+            db.courseDao().countAllCourses() > 0 ||
+            db.materialDao().countAllMaterials() > 0
+    }
+
+    /**
+     * Guarantees at least 1 active semester exists in Room and runs a one-time sync
+     * of legacy v0.1.0 DataStore semester preferences into semesters.id = 1.
+     */
+    suspend fun ensureSemestersInitialized(): SemesterEntity {
+        val dao = db.semesterDao()
+        var active = dao.getActiveSemesterSnapshot()
+
+        if (active == null) {
+            val all = dao.getAllSemestersSnapshot()
+            if (all.isEmpty()) {
+                val now = System.currentTimeMillis()
+                val newId = dao.insertSemester(
+                    SemesterEntity(
+                        id = AssignmentDatabase.DEFAULT_SEMESTER_ID,
+                        name = AssignmentDatabase.DEFAULT_SEMESTER_NAME,
+                        startDateIso = AssignmentDatabase.DEFAULT_SEMESTER_START_ISO,
+                        totalWeeks = AssignmentDatabase.DEFAULT_SEMESTER_TOTAL_WEEKS,
+                        isActive = true,
+                        isArchived = false,
+                        createdAtEpochMs = now,
+                    )
+                )
+                if (db.milestoneDao().countMilestonesForSemester(newId) == 0) {
+                    db.milestoneDao().insertAll(AssignmentDatabase.defaultMilestonesForSemester(newId))
+                }
+                active = dao.getSemesterById(newId)
+            } else {
+                val fallback = all.firstOrNull { !it.isArchived } ?: all.first()
+                dao.setActiveSemester(fallback.id)
+                active = dao.getSemesterById(fallback.id)
+            }
+        }
+
+        val resolvedActive = active ?: SemesterEntity(
+            id = AssignmentDatabase.DEFAULT_SEMESTER_ID,
+            name = AssignmentDatabase.DEFAULT_SEMESTER_NAME,
+            startDateIso = AssignmentDatabase.DEFAULT_SEMESTER_START_ISO,
+            totalWeeks = AssignmentDatabase.DEFAULT_SEMESTER_TOTAL_WEEKS,
+            isActive = true,
+            isArchived = false,
+            createdAtEpochMs = System.currentTimeMillis(),
+        )
+
+        val legacy = prefs.readLegacySemesterPrefs()
+        if (!legacy.alreadyMigrated) {
+            val initialRow = dao.getSemesterById(AssignmentDatabase.DEFAULT_SEMESTER_ID) ?: resolvedActive
+            val merged = mergeLegacyPrefsIntoInitialSemester(initialRow, legacy)
+            if (merged != null) {
+                dao.updateSemester(merged)
+            }
+            prefs.markLegacySemesterMigrated()
+            return dao.getActiveSemesterSnapshot() ?: merged ?: resolvedActive
+        }
+
+        return resolvedActive
+    }
+
+    suspend fun getActiveSemesterSnapshot(): SemesterEntity {
+        return db.semesterDao().getActiveSemesterSnapshot() ?: ensureSemestersInitialized()
+    }
+
+    suspend fun createSemester(
+        name: String,
+        startDateIso: String,
+        totalWeeks: Int,
+        setActive: Boolean = true,
+        archivePreviousActive: Boolean = true,
+        seedDefaultMilestones: Boolean = true,
+    ): Long {
+        val cleanName = name.trim()
+        val cleanStart = startDateIso.trim()
+        require(cleanName.isNotEmpty()) { "Nama semester tidak boleh kosong" }
+        require(DateFormatters.isValidIsoDate(cleanStart)) { "Tanggal mulai semester tidak valid" }
+        val now = System.currentTimeMillis()
+        val clampedWeeks = totalWeeks.coerceIn(1, 52)
+        val newId = db.semesterDao().createSemesterAndOptionallyActivate(
+            semester = SemesterEntity(
+                name = cleanName,
+                startDateIso = cleanStart,
+                totalWeeks = clampedWeeks,
+                isActive = setActive,
+                isArchived = false,
+                createdAtEpochMs = now,
+                archivedAtEpochMs = null,
+            ),
+            archivePreviousActive = archivePreviousActive,
+            nowEpochMs = now,
+        )
+        if (seedDefaultMilestones) {
+            val milestones = AssignmentDatabase.defaultMilestonesForSemester(newId)
+                .filter { it.weekNumber <= clampedWeeks }
+            if (milestones.isNotEmpty()) {
+                db.milestoneDao().insertAll(milestones)
+            }
+        }
+        if (setActive) {
+            onRemindersInvalidated()
+        }
+        return newId
+    }
+
+    suspend fun updateSemester(semester: SemesterEntity) {
+        val cleanName = semester.name.trim()
+        val cleanStart = semester.startDateIso.trim()
+        require(cleanName.isNotEmpty()) { "Nama semester tidak boleh kosong" }
+        require(DateFormatters.isValidIsoDate(cleanStart)) { "Tanggal mulai semester tidak valid" }
+        db.semesterDao().updateSemester(
+            semester.copy(
+                name = cleanName,
+                startDateIso = cleanStart,
+                totalWeeks = semester.totalWeeks.coerceIn(1, 52),
+            )
+        )
+        if (semester.isActive) {
+            onRemindersInvalidated()
         }
     }
 
-    suspend fun updateSemesterConfig(
-        semesterLabel: String,
-        semesterStartIso: String,
-        totalWeeks: Int,
-    ) {
-        prefs.updateSemesterConfig(semesterLabel, semesterStartIso, totalWeeks)
-        onRemindersInvalidated()
+    suspend fun setActiveSemester(semesterId: Long): Boolean {
+        val changed = db.semesterDao().setActiveSemester(semesterId)
+        if (changed) {
+            onRemindersInvalidated()
+        }
+        return changed
+    }
+
+    suspend fun archiveSemester(semesterId: Long): Boolean {
+        val archived = db.semesterDao().archiveSemesterSafely(
+            semesterId = semesterId,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        if (archived) {
+            onRemindersInvalidated()
+        }
+        return archived
+    }
+
+    suspend fun deleteSemester(semesterId: Long): Boolean {
+        val pdfPaths = db.materialDao().getPdfPathsForSemester(semesterId)
+        val deleted = db.semesterDao().deleteSemesterSafely(semesterId)
+        if (deleted) {
+            pdfPaths.forEach { path ->
+                PdfStorageAndExtractor.deleteLocalPdfIfExists(path)
+            }
+            onRemindersInvalidated()
+        }
+        return deleted
     }
 
     suspend fun updateNotificationSettings(
@@ -97,6 +280,7 @@ class AssignmentRepository(
     }
 
     suspend fun saveCourse(
+        semesterId: Long,
         id: Long = 0,
         name: String,
         shortCode: String,
@@ -110,6 +294,7 @@ class AssignmentRepository(
         return db.courseDao().upsertCourse(
             CourseEntity(
                 id = id,
+                semesterId = semesterId,
                 name = cleanName,
                 shortCode = cleanCode,
                 colorHex = colorHex,
@@ -123,6 +308,7 @@ class AssignmentRepository(
     }
 
     suspend fun saveMilestone(
+        semesterId: Long,
         id: Long = 0,
         weekNumber: Int,
         label: String,
@@ -133,6 +319,7 @@ class AssignmentRepository(
         return db.milestoneDao().upsertMilestone(
             MilestoneEntity(
                 id = id,
+                semesterId = semesterId,
                 weekNumber = weekNumber.coerceIn(1, 52),
                 label = cleanLabel,
                 kind = kind,
@@ -145,6 +332,7 @@ class AssignmentRepository(
     }
 
     suspend fun createTask(
+        semesterId: Long,
         title: String,
         notes: String,
         courseId: Long?,
@@ -160,6 +348,7 @@ class AssignmentRepository(
         require(cleanTitle.isNotEmpty()) { "Judul tugas tidak boleh kosong" }
         val id = db.taskDao().insertTask(
             TaskEntity(
+                semesterId = semesterId,
                 title = cleanTitle,
                 notes = notes.trim(),
                 courseId = courseId,
@@ -250,6 +439,7 @@ class AssignmentRepository(
     }
 
     suspend fun createTaskFromAiDraft(
+        semesterId: Long,
         title: String,
         notes: String,
         courseId: Long?,
@@ -263,6 +453,7 @@ class AssignmentRepository(
         sourceMaterialId: Long?,
     ): Long {
         val taskId = createTask(
+            semesterId = semesterId,
             title = title,
             notes = notes,
             courseId = courseId,
@@ -291,6 +482,7 @@ class AssignmentRepository(
     }
 
     suspend fun saveMaterial(
+        semesterId: Long,
         title: String,
         courseId: Long?,
         weekNumber: Int,
@@ -310,6 +502,7 @@ class AssignmentRepository(
         }
         val materialId = db.materialDao().insertMaterial(
             MaterialEntity(
+                semesterId = semesterId,
                 title = cleanTitle,
                 courseId = courseId,
                 weekNumber = weekNumber.coerceIn(1, 52),
@@ -347,11 +540,13 @@ class AssignmentRepository(
         db.materialDao().getMaterialById(materialId)
 
     suspend fun addLecturerInsight(
+        semesterId: Long,
         title: String,
         content: String,
         weekNumber: Int,
         courseId: Long?,
     ): Long = saveMaterial(
+        semesterId = semesterId,
         title = title.trim().ifEmpty { "Catatan Dosen Minggu $weekNumber" },
         courseId = courseId,
         weekNumber = weekNumber,
