@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.baynobu.assignmentlog.AssignmentLogApp
 import io.github.baynobu.assignmentlog.core.KnownCourseDto
 import io.github.baynobu.assignmentlog.core.MaterialKind
@@ -67,6 +68,7 @@ import io.github.baynobu.assignmentlog.pdf.ImportedPdfResult
 import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.screens.WeekAndCoursePickerRow
 import io.github.baynobu.assignmentlog.ui.theme.AssignmentLogTheme
+import io.github.baynobu.assignmentlog.ui.theme.resolveIsDarkTheme
 import io.github.baynobu.assignmentlog.ui.util.DateFormatters
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -98,7 +100,10 @@ class ShareCaptureActivity : ComponentActivity() {
 
         val app = application as AssignmentLogApp
         setContent {
-            AssignmentLogTheme {
+            val prefsConfig by app.repository.semesterConfig.collectAsStateWithLifecycle(
+                initialValue = SemesterConfig(),
+            )
+            AssignmentLogTheme(darkTheme = resolveIsDarkTheme(prefsConfig.themeMode)) {
                 ShareCaptureScreen(
                     incoming = incoming,
                     app = app,

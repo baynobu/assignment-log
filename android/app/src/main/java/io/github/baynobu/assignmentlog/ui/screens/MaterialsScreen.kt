@@ -64,6 +64,7 @@ import io.github.baynobu.assignmentlog.pdf.PdfStorageAndExtractor
 import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.components.CourseBadge
 import io.github.baynobu.assignmentlog.ui.components.NeutralTag
+import io.github.baynobu.assignmentlog.ui.theme.extendedColors
 import io.github.baynobu.assignmentlog.ui.util.ClipboardUtils
 import kotlinx.coroutines.launch
 
@@ -85,6 +86,7 @@ fun MaterialsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val extended = extendedColors()
     val scope = rememberCoroutineScope()
 
     var selectedKind by remember { mutableStateOf<MaterialKind?>(null) }
@@ -239,10 +241,11 @@ fun MaterialsScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        containerColor = MaterialTheme.colorScheme.surface,
                     ),
+                    border = BorderStroke(1.dp, extended.cardBorder),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -271,9 +274,9 @@ fun MaterialsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenMaterial(material.id) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                    border = BorderStroke(1.dp, extended.cardBorder),
                 ) {
                     Row(
                         modifier = Modifier

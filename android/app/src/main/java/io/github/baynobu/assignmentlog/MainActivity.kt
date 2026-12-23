@@ -6,19 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.FolderCopy
-import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,22 +23,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.baynobu.assignmentlog.core.WorkMode
 import io.github.baynobu.assignmentlog.notifications.NotificationHelper
 import io.github.baynobu.assignmentlog.ui.AppTab
+import io.github.baynobu.assignmentlog.ui.AppUiState
 import io.github.baynobu.assignmentlog.ui.MainViewModel
 import io.github.baynobu.assignmentlog.ui.components.AiActionHostDialog
+import io.github.baynobu.assignmentlog.ui.components.AppBottomNavBar
 import io.github.baynobu.assignmentlog.ui.components.QuickAddSheet
 import io.github.baynobu.assignmentlog.ui.screens.GroupPblScreen
 import io.github.baynobu.assignmentlog.ui.screens.LogScreen
 import io.github.baynobu.assignmentlog.ui.screens.MaterialViewerScreen
 import io.github.baynobu.assignmentlog.ui.screens.MaterialsScreen
+import io.github.baynobu.assignmentlog.ui.screens.OnboardingScreen
 import io.github.baynobu.assignmentlog.ui.screens.SettingsScreen
 import io.github.baynobu.assignmentlog.ui.screens.TaskDetailScreen
 import io.github.baynobu.assignmentlog.ui.screens.WeekTimelineScreen
 import io.github.baynobu.assignmentlog.ui.theme.AssignmentLogTheme
+import io.github.baynobu.assignmentlog.ui.theme.resolveIsDarkTheme
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenTaskId = mutableStateOf<Long?>(null)
@@ -53,16 +55,21 @@ class MainActivity : ComponentActivity() {
 
         val app = application as AssignmentLogApp
         setContent {
-            AssignmentLogTheme {
-                val vm: MainViewModel = viewModel(
-                    factory = MainViewModel.factory(
-                        repository = app.repository,
-                        secureKeyStore = app.secureKeyStore,
-                        aiService = app.aiAssistantService,
-                    ),
-                )
+            val vm: MainViewModel = viewModel(
+                factory = MainViewModel.factory(
+                    repository = app.repository,
+                    secureKeyStore = app.secureKeyStore,
+                    aiService = app.aiAssistantService,
+                ),
+            )
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            val isDark = resolveIsDarkTheme(state.semesterConfig.themeMode)
+
+            AssignmentLogTheme(darkTheme = isDark) {
                 AssignmentLogRoot(
                     viewModel = vm,
+                    state = state,
+                    isDarkTheme = isDark,
                     externalOpenTaskId = pendingOpenTaskId.value,
                     onConsumeExternalTaskId = { pendingOpenTaskId.value = null },
                 )
@@ -87,10 +94,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AssignmentLogRoot(
     viewModel: MainViewModel,
+    state: AppUiState,
+    isDarkTheme: Boolean,
     externalOpenTaskId: Long?,
     onConsumeExternalTaskId: () -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val aiTestState by viewModel.aiTestState.collectAsStateWithLifecycle()
     val aiActionState by viewModel.aiActionState.collectAsStateWithLifecycle()
 
@@ -109,6 +117,44 @@ private fun AssignmentLogRoot(
         }
     }
 
+    // Prevent onboarding flash before local DataStore + Room emit first snapshot
+    if (!state.isLoaded) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {}
+        return
+    }
+
+    if (state.shouldShowOnboarding) {
+        if (state.isManualOnboardingPreview) {
+            BackHandler { viewModel.dismissManualOnboarding() }
+        }
+        OnboardingScreen(
+            initialSemesterLabel = state.semesterConfig.semesterLabel,
+            initialSemesterStartIso = state.semesterConfig.semesterStartIso,
+            initialTotalWeeks = state.semesterConfig.totalWeeks,
+            currentThemeMode = state.semesterConfig.themeMode,
+            isManualPreview = state.isManualOnboardingPreview,
+            onSelectThemeMode = viewModel::updateThemeMode,
+            onSkip = {
+                if (state.isManualOnboardingPreview) {
+                    viewModel.dismissManualOnboarding()
+                } else {
+                    viewModel.completeOnboarding()
+                }
+            },
+            onFinish = { label, startIso, totalWeeks ->
+                viewModel.completeOnboarding(
+                    semesterLabel = label,
+                    semesterStartIso = startIso,
+                    totalWeeks = totalWeeks,
+                )
+            },
+        )
+        return
+    }
+
     val activeTask = selectedTaskId?.let { id ->
         state.tasks.firstOrNull { it.task.id == id }
     }
@@ -122,6 +168,12 @@ private fun AssignmentLogRoot(
             state = state,
             aiTestState = aiTestState,
             onBack = { showSettings = false },
+            onSelectThemeMode = viewModel::updateThemeMode,
+            onToggleBentoExpanded = viewModel::setBentoExpanded,
+            onReopenOnboarding = {
+                showSettings = false
+                viewModel.reopenOnboarding()
+            },
             onSaveSemester = viewModel::updateSemesterConfig,
             onSaveNotificationSettings = viewModel::updateNotificationSettings,
             onRescheduleReminders = viewModel::rescheduleReminders,
@@ -238,6 +290,7 @@ private fun AssignmentLogRoot(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
@@ -247,43 +300,26 @@ private fun AssignmentLogRoot(
                         WorkMode.INDIVIDUAL
                     }
                 },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Icon(imageVector = Icons.Outlined.Add, contentDescription = "Tambah tugas cepat")
             }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = activeTab == AppTab.LOG,
-                    onClick = { activeTab = AppTab.LOG },
-                    icon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
-                    label = { Text("Log") },
-                )
-                NavigationBarItem(
-                    selected = activeTab == AppTab.WEEK,
-                    onClick = { activeTab = AppTab.WEEK },
-                    icon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
-                    label = { Text("Minggu") },
-                )
-                NavigationBarItem(
-                    selected = activeTab == AppTab.GROUP,
-                    onClick = { activeTab = AppTab.GROUP },
-                    icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
-                    label = { Text("Kelompok") },
-                )
-                NavigationBarItem(
-                    selected = activeTab == AppTab.MATERIALS,
-                    onClick = { activeTab = AppTab.MATERIALS },
-                    icon = { Icon(Icons.Outlined.FolderCopy, contentDescription = null) },
-                    label = { Text("Materi") },
-                )
-            }
+            AppBottomNavBar(
+                activeTab = activeTab,
+                onSelectTab = { activeTab = it },
+            )
         },
     ) { innerPadding ->
         when (activeTab) {
             AppTab.LOG -> LogScreen(
                 state = state,
                 onSelectFilter = viewModel::setFilter,
+                onToggleBentoExpanded = viewModel::setBentoExpanded,
+                onToggleQuickTheme = { viewModel.toggleQuickDarkLight(isDarkTheme) },
                 onToggleTaskDone = viewModel::toggleTaskDone,
                 onOpenTaskDetail = { selectedTaskId = it },
                 onOpenSettings = { showSettings = true },
