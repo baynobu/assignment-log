@@ -7,12 +7,12 @@
 
 ## Status Snapshot
 - **Tanggal Update:** 2026-12-23
-- **Fase Aktif:** Fase 5 — Polish, Hardening & Rilis Open Source `v0.1.0` (**SIAP RILIS / MENUNGGU PR & SIGNING MANUAL USER**)
-- **Target Rilis MVP:** Awal Februari 2027 (sebelum semester aktif)
+- **Fase Aktif:** Fase 6 — Buffer & Field Test (**MVP `v0.1.0` SUDAH RILIS DI `main`!**)
+- **Target Rilis MVP:** Awal Februari 2027 *(tercapai lebih awal: **`v0.1.0` rilis 23 Des 2026**)*
 - **Repositori Lokal:** `C:\Users\HAMI\Downloads\baynobu\Project\assignment-log`
 - **Remote GitHub:** `https://github.com/baynobu/assignment-log.git`
-- **Status Git:** PR Fase 4 (`feat/phase4-ai-byok`) sudah di-merge ke `develop` (`eba2148`). Branch kerja **`ci/phase5-hardening-release`** berisi commit atomic Fase 5 dan sudah di-push ke `origin` (menunggu PR & merge manual ke `develop`, lalu PR rilis `develop` → `main` + tag `v0.1.0`).
-- **Branch Aktif:** `ci/phase5-hardening-release`
+- **Status Git:** PR #6 (`ci/phase5-hardening-release` → `develop`, `26d9c52`) dan PR #7 (`develop` → `main`, `395f3c6`) sudah di-merge dengan CI GitHub Actions hijau di `develop` dan `main`. GitHub Release **`v0.1.0`** sudah published beserta APK release signed `assignment-log-v0.1.0-release.apk` (`9.06 MB`). Branch kerja **`docs/phase5-released`** berisi pembaruan status handoff & roadmap (menunggu PR & merge manual ke `develop`).
+- **Branch Aktif:** `docs/phase5-released`
 
 ---
 
@@ -80,9 +80,11 @@
   - **CI GitHub Actions (`.github/workflows/ci.yml`):** 3 job (`rust-core`: `Cargo.lock` check, `fmt`, `clippy -D warnings`, `test --locked`, `cargo audit` via `taiki-e/install-action@cargo-audit`; `android-check`: JDK 21 + Gradle 9.3.1 `lintDebug testDebugUnitTest`; `security-hygiene`: guard file sensitif, manifest hardening, dan `#![forbid(unsafe_code)]`).
   - **R8 Release Hardening & Signing Config (`android/app/proguard-rules.pro`, `android/app/build.gradle.kts`):** Menambahkan `-dontwarn com.gemalto.jp2.JP2Decoder` untuk kelas opsional `pdfbox-android` yang terdeteksi R8, memperkuat keep rules `io.github.baynobu.assignmentlog.core.**` (JNI + `@Serializable` DTO/enums), mengaktifkan `buildConfig = true`, serta menambahkan dukungan `signingConfig` release opsional via `android/key.properties` (gitignored) atau env vars `ASSIGNMENT_LOG_KEYSTORE_*` agar keystore pribadi tetap di luar repo.
   - **UI Polish & Dokumentasi Open Source (`SettingsScreen.kt`, `README.md`, `rust/assignment-core/Cargo.toml`):** Menambahkan kartu **Tentang & Open Source** di `SettingsScreen` (`BuildConfig.VERSION_NAME`, status Rust JNI, lisensi MIT, tombol buka repositori GitHub) dan melengkapi `README.md` untuk `v0.1.0` (fitur, profil ukuran APK, setup BYOK Gemini/Ollama, keamanan, build, release signing, dan slot screenshot/GIF HP asli).
-  - **Hasil Verifikasi:**
+  - **Hasil Verifikasi & Rilis `v0.1.0`:**
     - Rust: `cargo fmt --all -- --check` OK, `cargo clippy --all-targets -- -D warnings` 0 warning, `cargo test --all-targets --locked` **38/38 passed**.
-    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, `app-debug.apk` = **28.74 MB**, **`app-release-unsigned.apk` = 9.03 MB** — turun ~68,6% dengan R8 minify + resource shrink + 3 ABI Rust release `.so`).
+    - Android: `./gradlew.bat lintDebug testDebugUnitTest assembleDebug assembleRelease --no-daemon` **BUILD SUCCESSFUL** (0 lint errors pada `lintDebug` & `lintVitalRelease`, `app-debug.apk` = **28.74 MB**, `app-release-unsigned.apk` = **9.03 MB** — turun ~68,6% dengan R8 minify + resource shrink + 3 ABI Rust release `.so`).
+    - Signing & Uji HP Fisik: APK release ditandatangani dengan keystore pribadi di luar repo (`%USERPROFILE%\.android-keys\assignment-log-release.jks`) → `assignment-log-v0.1.0-release.apk` (**`9.06 MB`**), lolos `apksigner verify` dan pengujian langsung di HP Android fisik.
+    - Rilis Open Source: PR #6 (`develop`) & PR #7 (`main`, `395f3c6`) hijau di GitHub Actions CI (`rust-core`, `android-check`, `security-hygiene`), metadata & 12 topics repositori dilengkapi, dan GitHub Release **`v0.1.0`** resmi dipublikasikan dengan asset `assignment-log-v0.1.0-release.apk`.
 
 ---
 
@@ -110,12 +112,13 @@
 ---
 
 ## Next Action (Tepat untuk Sesi Berikutnya)
-1. *(Manual oleh user)* Buka PR `ci/phase5-hardening-release` → `develop` di GitHub, pastikan seluruh 3 job CI GitHub Actions (`rust-core`, `android-check`, `security-hygiene`) hijau, lalu merge ke `develop`.
-2. *(Manual oleh user — Rilis `v0.1.0`)*:
-   - Buat keystore rilis pribadi di luar repo (`%USERPROFILE%\.android-keys\assignment-log-release.jks`), sign `app-release-unsigned.apk` (atau buat `android/key.properties` lalu build `assembleRelease`), dan pasang APK signed di HP Android fisik.
-   - Uji alur harian di HP fisik (Share WA teks/URL/PDF, Copy Markdown, notifikasi pasca-restart, BYOK Gemini/Ollama & mode offline), lalu *(opsional)* tambahkan screenshot asli HP / GIF ke `docs/assets/` di branch `docs/release-screenshots`.
-   - Buka PR `develop` → `main`, pastikan CI hijau, merge, dan publish GitHub Release **`v0.1.0`** dengan APK release yang sudah di-sign.
-3. Setelah kuliah Semester baru dimulai (awal Februari 2027), masuk ke **Fase 6 — Buffer & Field Test**: catat bug/friksi kecil selama pemakaian minggu pertama di `HANDOFF.md` / GitHub Issues dan mulai rencanakan backlog `v0.2` (export Markdown Obsidian, backup/restore terenkripsi lokal, OCR slide foto, widget).
+1. *(Manual oleh user)* Buka PR `docs/phase5-released` → `develop` di GitHub dan merge agar `HANDOFF.md` & `docs/04-roadmap.md` di `develop` mencerminkan status rilis `v0.1.0`.
+2. **Fase 6 — Buffer & Field Test (Des 2026 – Awal Feb 2027):**
+   - Pakai `assignment-log v0.1.0` secara harian di HP Android fisik hingga minggu pertama kuliah Semester baru dimulai (Februari 2027).
+   - Catat bug kecil, edge case parser/HTML-to-MD, atau friksi UX yang ditemukan di lapangan (via GitHub Issues atau bagian baru di `HANDOFF.md`) → rilis patch **`v0.1.1`** bila diperlukan.
+   - *(Opsional)* Tambahkan screenshot asli HP & GIF alur Share WA → Markdown → AI ke `docs/assets/` + `README.md` lewat branch `docs/release-screenshots`.
+3. **Perencanaan `v0.2.0` (setelah Field Test stabil):**
+   - Prioritaskan fitur backlog dari `docs/01-product-spec.md`: export Markdown semester (kompatibel Obsidian), backup/restore lokal terenkripsi (JSON/ZIP), widget layar utama (*Hari Ini & Deadline Terdekat*), OCR foto slide/papan tulis, dan dukungan multi-semester aktif/arsip.
 
 ---
 
@@ -128,3 +131,4 @@
 | 2026-12-22 | Fase 3 (`feat/phase3-notifications-materials-share`): Rust `html_to_md.rs` + JNI + 3-ABI `.so`, notifikasi offline (`AlarmScheduler`/`ReminderReceiver`/`BootReceiver` + Settings), `WebModuleFetcher` (`OkHttp`) + `PdfStorageAndExtractor` (`pdfbox-android` + `FileProvider`), upgrade Tab `Materi` + `MaterialViewerScreen` + `MarkdownContentView` + `Copy Markdown` + task-material linking, serta `ShareCaptureActivity` (WA & browser) | Rust: `fmt`/`clippy` OK, 31/31 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 16/16 passed, `assembleDebug` (`28.05 MB` APK) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 4 (`feat/phase4-ai-byok`): Rust `ai_schema.rs` (`buildAiPrompt` & `validateAiResponse`) + JNI + 3-ABI `.so`, `SecureKeyStore` (AndroidKeyStore AES-256-GCM), `GeminiProvider` & `OllamaProvider` (`network_security_config.xml` loopback-only), `AiAssistantService`, kartu AI Provider (BYOK) + Tes Koneksi di `SettingsScreen`, serta Modal Preview Draft (`AiDraftDialogs`) untuk 3 aksi AI di `MaterialViewerScreen` & `TaskDetailScreen` | Rust: `fmt`/`clippy` OK, 38/38 tests passed; Android: `lintDebug` 0 errors, `testDebugUnitTest` 22/22 passed, `assembleDebug` (`28.74 MB` APK) BUILD SUCCESSFUL |
 | 2026-12-23 | Fase 5 (`ci/phase5-hardening-release`): audit keamanan penuh, GitHub Actions CI (`.github/workflows/ci.yml`: Rust `fmt`/`clippy`/`test`/`audit` + Android `lintDebug`/`testDebugUnitTest` + `security-hygiene`), hardening R8 `proguard-rules.pro` (`pdfbox-android` + `core.**`) & dukungan signing opsional `key.properties`/env di `build.gradle.kts`, kartu **Tentang & Open Source** di `SettingsScreen`, serta finalisasi `README.md` `v0.1.0`, `docs/04-roadmap.md`, dan `HANDOFF.md` | Rust: `fmt`/`clippy` OK, 38/38 tests passed (`--locked`); Android: `lintDebug` & `lintVitalRelease` 0 errors, `testDebugUnitTest` passed, `assembleDebug` (`28.74 MB`), `assembleRelease` (**`9.03 MB`** APK — hemat 68,6%) BUILD SUCCESSFUL |
+| 2026-12-23 | Rilis **`v0.1.0`** (`main` `395f3c6` via PR #6 & PR #7) + update `HANDOFF.md` & `docs/04-roadmap.md` (`docs/phase5-released`): signing APK release lokal (`9.06 MB`), uji langsung di HP fisik, pengisian metadata/topics repo, dan publikasi GitHub Release `v0.1.0` | CI GitHub Actions hijau di `develop` & `main`; GitHub Release `v0.1.0` published (`assignment-log-v0.1.0-release.apk`, `9.06 MB`) |
