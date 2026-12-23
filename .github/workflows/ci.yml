@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-core:
+    name: Rust Core (fmt, clippy, test, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Cargo.lock is committed
+        working-directory: .
+        run: git ls-files --error-unmatch rust/Cargo.lock
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit tests
+        run: cargo test --all-targets --locked
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Audit Rust dependencies
+        run: cargo audit
+
+  android-check:
+    name: Android (lintDebug, testDebugUnitTest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Run Android lint and JVM unit tests
+        working-directory: android
+        run: ./gradlew lintDebug testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload Android lint report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: android/app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+
+  security-hygiene:
+    name: Security & Open-Source Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify no forbidden secret or artifact files are tracked
+        run: |
+          if git ls-files | grep -E '(\.(jks|keystore|apk|idsig|pem|key)$|(^|/)key\.properties$|(^|/)local\.properties$|(^|/)\.env(\.|$))'; then
+            echo "ERROR: Forbidden secret/keystore/artifact file is tracked in git!"
+            exit 1
+          fi
+
+      - name: Verify Android manifest & network security hardening
+        run: |
+          grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
+          grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml
+          grep -q '<base-config cleartextTrafficPermitted="false"' android/app/src/main/res/xml/network_security_config.xml
+
+      - name: Verify Rust logic modules enforce forbid(unsafe_code)
+        run: |
+          for f in rust/assignment-core/src/*.rs; do
+            base="$(basename "$f")"
+            if [ "$base" = "lib.rs" ] || [ "$base" = "ffi.rs" ]; then
+              continue
+            fi
+            if ! head -n 5 "$f" | grep -q '#!\[forbid(unsafe_code)\]'; then
+              echo "ERROR: $f is missing #![forbid(unsafe_code)]"
+              exit 1
+            fi
+          done
+          grep -q '#!\[deny(clippy::unwrap_used, clippy::expect_used)\]' rust/assignment-core/src/lib.rs
